@@ -58,7 +58,7 @@ public class VisitController {
         LocalDate day = LocalDate.parse(f.date("day"));
         String time = f.need("time"), start = day + " " + time;
         if (!clinic.bookDays().contains(day)) throw new Problem("Choose a day in the next " + ClinicService.DAYS_AHEAD + " days.");
-        String method = desk ? null : f.oneOf("method", "card", "cash", "insurance");
+        String method = desk ? null : f.oneOf("method", "card", "cash", "wallet", "insurance");
         var out = db.tx(() -> {
             boolean first = clinic.becomePatient(patient, desk ? Req.of(null) : f); // the desk does not enter medical details
             db.lock("doctor", "ssn", doctor);
@@ -86,7 +86,31 @@ public class VisitController {
         return a;
     }
 
-    @Allow({"patient", "receptionist"}) @PostMapping("/appointments/{id}/cancel")
+    @Allow({"patient", "receptionist"}) @Allow("patient") @PostMapping("/appointments/{id}/reschedule")
+    public Map<String, Object> reschedule(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        LocalDate day = LocalDate.parse(f.date("day"));
+        String time = f.need("time"), start = day + " " + time, end = ClinicService.plusHalfHour(start);
+        if (!clinic.bookDays().contains(day) || start.compareTo(db.now()) <= 0)
+            throw new Problem("Choose a future time within the next " + ClinicService.DAYS_AHEAD + " days.");
+        return db.tx(() -> {
+            var a = appointment(user, id);
+            if (!"booked".equals(a.get("status")) || ((String) a.get("start_time")).compareTo(db.now()) <= 0)
+                throw new Problem(409, "Only a future booked visit can be rescheduled.");
+            String doctor = (String) a.get("doctor_ssn"), patient = (String) a.get("patient_ssn");
+            db.lock("doctor", "ssn", doctor); db.lock("patient", "ssn", patient);
+            var hours = db.one("select start_time, end_time from doctor_availability where doctor_ssn = ? and week_day = ?", doctor, ClinicService.weekDay(day));
+            if (hours == null || !ClinicService.halfHours(((String) hours.get("start_time")).substring(0, 5), ((String) hours.get("end_time")).substring(0, 5)).contains(time))
+                throw new Problem(409, "The doctor is not available at that time.");
+            if (db.one("select 1 from appointment where appointment_id <> ? and status <> 'cancelled' and start_time < ? and end_time > ? and (doctor_ssn = ? or patient_ssn = ?)", id, end, start, doctor, patient) != null)
+                throw new Problem(409, "That time conflicts with another visit. Choose another time.");
+            db.run("update appointment set start_time = ?, end_time = ? where appointment_id = ?", start, end, id);
+            db.run("update room_reservation set start_time = ?, end_time = ? where appointment_id = ? and status = 'active'", start, end, id);
+            return Map.of("appointment_id", id, "start_time", start, "end_time", end);
+        });
+    }
+
+    @PostMapping("/appointments/{id}/cancel")
     public Map<String, Object> cancel(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         String reason = Req.of(body).need("reason");
         return db.tx(() -> {
