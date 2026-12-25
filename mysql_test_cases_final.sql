@@ -37,6 +37,9 @@ INSERT INTO insurance_company (company_id, company_name, email) VALUES (901, 'T 
 INSERT INTO doctor_availability (doctor_ssn, week_day, start_time, end_time) VALUES
   ('99999999999903', 5, '09:00:00', '18:00:00'),
   ('99999999999904', 5, '09:00:00', '18:00:00');
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES
+  (912, '99999999999901', '99999999999903', 901, '2027-04-01 13:30', '2027-04-01 14:00'),
+  (913, '99999999999902', '99999999999903', 901, '2027-04-01 14:00', '2027-04-01 14:30');
 INSERT INTO insurance_policy (policy_id, company_id, patient_ssn, policy_no, coverage_percent, valid_from, valid_to) VALUES
   (901, 901, '99999999999901', 'CUR-1', 80, '2027-01-01', '2027-12-31'),
   (902, 901, '99999999999901', 'OLD-1', 80, '2025-01-01', '2025-12-31'),
@@ -83,15 +86,17 @@ CALL t_run('4h competing room reservation', NULL,
 CALL t_run('4i reactivation blocked by room conflict', 'conflicting reservation',
   "UPDATE appointment SET status='booked' WHERE appointment_id=905");
 CALL t_run('5a paid payment of 100', NULL,
-  "CALL sp_create_payment(903, NULL, 100, 'paid', 'cash', 'RC-1', '99999999999905', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @paid)");
+  "CALL sp_create_payment(912, NULL, 100, 'paid', 'cash', 'RC-1', '99999999999905', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @paid)");
 CALL t_run('6a pending payment of 100', NULL,
-  "CALL sp_create_payment(903, NULL, 100, 'pending', 'cash', 'RC-2', '99999999999905', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @pend)");
+  "CALL sp_create_payment(913, NULL, 100, 'pending', 'cash', 'RC-2', '99999999999905', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @pend)");
 CALL t_run('5b single refund over payment', 'exceed',
   "INSERT INTO refund (payment_id, refund_amount) VALUES (@paid, 150)");
 CALL t_run('5c negative refund', 'must be positive',
   "INSERT INTO refund (payment_id, refund_amount) VALUES (@paid, -5)");
 CALL t_run('5d zero refund', 'must be positive',
   "INSERT INTO refund (payment_id, refund_amount) VALUES (@paid, 0)");
+CALL t_run('5d1 cancel visit before refund window', NULL,
+  "CALL sp_cancel_appointment(912, 901, 'refund test cancellation')");
 CALL t_run('5e first partial refund 60', NULL,
   "INSERT INTO refund (payment_id, refund_amount) VALUES (@paid, 60)");
 CALL t_run('5f second refund passes the cap', 'exceed',
