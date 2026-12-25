@@ -110,7 +110,7 @@ public class VisitController {
         });
     }
 
-    @PostMapping("/appointments/{id}/cancel")
+    @Allow({ "patient", "receptionist" }) @PostMapping("/appointments/{id}/cancel")
     public Map<String, Object> cancel(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         String reason = Req.of(body).need("reason");
         return db.tx(() -> {
@@ -177,7 +177,7 @@ public class VisitController {
                 cs.registerOutParameter(15, java.sql.Types.INTEGER); cs.execute(); return cs.getInt(15);
             });
         }
-        return Map.of("pending", wait, "ref", ref, "method", method, "amount", ClinicService.FEE);
+        var result = new HashMap<String, Object>(); result.put("pending", wait); result.put("ref", ref); result.put("method", method); result.put("amount", ClinicService.FEE); if (provider != null) result.put("provider", provider); return result;
     }
 
     @Allow("receptionist") @PostMapping("/payments/{id}/received")
