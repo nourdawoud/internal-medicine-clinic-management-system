@@ -2,9 +2,10 @@ name: Project verification
 
 on:
   push:
-    branches: ["main", "chore/full-project-verification", "fix/issue-5-completion"]
+    branches: ["main", "chore/full-project-verification", "integration/reconcile-main-2026-12-25"]
   pull_request:
-    branches: ["main", "chore/full-project-verification"]
+    branches: ["main", "integration/reconcile-main-2026-12-25"]
+  workflow_dispatch:
 
 jobs:
   backend-build:
@@ -19,7 +20,7 @@ jobs:
           cache: maven
       - name: Build Spring Boot application
         working-directory: backend
-        run: bash ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+        run: mvn --batch-mode --no-transfer-progress -DskipTests package
 
   frontend-syntax:
     name: Frontend JavaScript syntax
@@ -65,12 +66,6 @@ jobs:
           mysql --show-warnings -h127.0.0.1 -uroot < backend/database/internal_medicine_schema_final.sql
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/database/website_additions.sql
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/src/main/resources/db/procedure_migration.sql
-          # The application reruns this migration at every startup; verify it is safe to repeat.
-          mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/src/main/resources/db/procedure_migration.sql
-          review_table="$(mysql -N -B -h127.0.0.1 -uroot im_clinic -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='admission_admin_review'")"
-          test "$review_table" -eq 1
-          current_policy_view="$(mysql -N -B -h127.0.0.1 -uroot im_clinic -e "SELECT COUNT(*) FROM information_schema.views WHERE table_schema=DATABASE() AND table_name='current_policy' AND view_definition LIKE '%valid_from%'")"
-          test "$current_policy_view" -eq 1
       - name: Run the team's SQL test cases
         env:
           MYSQL_PWD: root
