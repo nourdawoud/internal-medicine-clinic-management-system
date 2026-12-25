@@ -86,7 +86,7 @@ public class VisitController {
         return a;
     }
 
-    @Allow({"patient", "receptionist"}) @Allow("patient") @PostMapping("/appointments/{id}/reschedule")
+    @Allow("patient") @PostMapping("/appointments/{id}/reschedule")
     public Map<String, Object> reschedule(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         Req f = Req.of(body);
         LocalDate day = LocalDate.parse(f.date("day"));
