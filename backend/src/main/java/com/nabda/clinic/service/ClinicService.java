@@ -149,7 +149,8 @@ public class ClinicService {
         if (db.one("select 1 from patient where ssn = ?", ssn) != null) return false;
         db.q("select dept_id from department order by dept_id limit 1 for update"); // one new patient at a time gets the next number
         long number = db.count("select coalesce(max(cast(substring(patient_no, 3) as unsigned)), 1000) + 1 from patient");
-        db.insert("patient", "ssn", ssn, "patient_no", "P-" + number, "medical_history", f.text("medical_history"));
+        var person = db.must("This person was not found.", "select first_name, last_name, dob, sex, address, email from person where ssn = ?", ssn);
+        db.jdbc.update("CALL sp_create_patient(?,?,?,?,?,?,?,?,?)", ssn, person.get("first_name"), person.get("last_name"), person.get("dob"), person.get("sex"), person.get("address"), person.get("email"), "P-" + number, f.text("medical_history"));
         emergency(ssn, f);
         policy(ssn, f.wholeOrNull("company_id"), f.text("policy_no"));
         return true;
