@@ -52,6 +52,19 @@ CREATE TABLE record_access (
   CONSTRAINT fk_access_file_id FOREIGN KEY (file_id) REFERENCES uploaded_file (file_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- Internal administrator review is separate from insurer authorization.
+-- An administrator's decision must not satisfy the insurer approval required for insurance payment.
+CREATE TABLE admission_admin_review (
+  admission_id INT NOT NULL PRIMARY KEY,
+  admin_ssn VARCHAR(20) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  reviewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  note VARCHAR(500),
+  CONSTRAINT chk_admin_stay_review_status CHECK (status IN ('approved','rejected')),
+  CONSTRAINT fk_admin_stay_review_admission FOREIGN KEY (admission_id) REFERENCES admission (admission_id),
+  CONSTRAINT fk_admin_stay_review_admin FOREIGN KEY (admin_ssn) REFERENCES admin (ssn)
+) ENGINE=InnoDB;
+
 -- ---------- new columns ----------
 ALTER TABLE doctor ADD COLUMN room_id INT, ADD CONSTRAINT fk_doctor_room_id FOREIGN KEY (room_id) REFERENCES room (room_id);
 ALTER TABLE nurse ADD COLUMN shift VARCHAR(10) NOT NULL DEFAULT 'day', ADD CONSTRAINT shift_known CHECK (shift IN ('day','evening','night'));
