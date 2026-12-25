@@ -879,7 +879,7 @@ BEGIN
   ON DUPLICATE KEY UPDATE ssn = VALUES(ssn);
   INSERT INTO patient (ssn, patient_no, medical_history) VALUES (p_ssn, p_patient_no, p_history);
   IF v_owns_transaction THEN COMMIT; END IF;
-END$
+END$$
 CREATE PROCEDURE sp_create_doctor(IN p_ssn VARCHAR(20), IN p_first VARCHAR(100), IN p_last VARCHAR(100), IN p_dob DATE, IN p_sex CHAR(1),
   IN p_address VARCHAR(255), IN p_email VARCHAR(254),
   IN p_dept INT, IN p_start DATE, IN p_specialty VARCHAR(100), IN p_degree VARCHAR(100))
