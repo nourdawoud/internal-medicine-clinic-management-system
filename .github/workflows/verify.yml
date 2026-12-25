@@ -46,7 +46,6 @@ jobs:
         image: mysql:8.0.46
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: im_clinic
         ports:
           - 3306:3306
         options: >-
@@ -63,7 +62,6 @@ jobs:
           MYSQL_PWD: root
         run: |
           set -euo pipefail
-          mysql -h127.0.0.1 -uroot -e "ALTER DATABASE im_clinic CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs"
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/database/internal_medicine_schema_final.sql
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/database/website_additions.sql
       - name: Run the team's SQL test cases
