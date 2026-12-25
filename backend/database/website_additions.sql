@@ -1,8 +1,3 @@
--- Nabda Hospital: what the website needs on top of internal_medicine_schema_final.sql.
--- Run that file first, then this one, in the same database.
-
--- ---------- new tables ----------
--- The hours each doctor sees patients. week_day is 1 for Sunday to 7 for Saturday, the same as DAYOFWEEK().
 CREATE TABLE doctor_availability (
   doctor_ssn VARCHAR(20) NOT NULL,
   week_day INT NOT NULL,
@@ -14,7 +9,6 @@ CREATE TABLE doctor_availability (
   CONSTRAINT fk_availability_doctor_ssn FOREIGN KEY (doctor_ssn) REFERENCES doctor (ssn) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- The person at an insurance company who approves or rejects prescriptions.
 CREATE TABLE insurance_officer (
   ssn VARCHAR(20) NOT NULL PRIMARY KEY,
   company_id INT NOT NULL,
@@ -22,7 +16,6 @@ CREATE TABLE insurance_officer (
   CONSTRAINT fk_officer_company_id FOREIGN KEY (company_id) REFERENCES insurance_company (company_id)
 ) ENGINE=InnoDB;
 
--- More phone numbers of a clinic location. The main one is department_location.phone.
 CREATE TABLE location_phone (
   location_id INT NOT NULL,
   phone VARCHAR(20) NOT NULL,
@@ -30,14 +23,12 @@ CREATE TABLE location_phone (
   CONSTRAINT fk_location_phone_location_id FOREIGN KEY (location_id) REFERENCES department_location (location_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- The file itself. It is kept apart so lists of files stay fast and never carry the contents.
 CREATE TABLE file_content (
   file_id INT NOT NULL PRIMARY KEY,
   content MEDIUMBLOB NOT NULL,
   CONSTRAINT fk_content_file_id FOREIGN KEY (file_id) REFERENCES uploaded_file (file_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- Who opened which patient's record or file, and when. Rows cannot be changed or deleted.
 CREATE TABLE record_access (
   access_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -52,7 +43,6 @@ CREATE TABLE record_access (
   CONSTRAINT fk_access_file_id FOREIGN KEY (file_id) REFERENCES uploaded_file (file_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- ---------- new columns ----------
 ALTER TABLE doctor ADD COLUMN room_id INT, ADD CONSTRAINT fk_doctor_room_id FOREIGN KEY (room_id) REFERENCES room (room_id);
 ALTER TABLE nurse ADD COLUMN shift VARCHAR(10) NOT NULL DEFAULT 'day', ADD CONSTRAINT shift_known CHECK (shift IN ('day','evening','night'));
 ALTER TABLE appointment ADD COLUMN diagnosis VARCHAR(500);
@@ -60,11 +50,9 @@ ALTER TABLE prescription ADD COLUMN appointment_id INT, ADD CONSTRAINT fk_prescr
 ALTER TABLE prescription_approval ADD COLUMN decided_by VARCHAR(20), ADD COLUMN approval_note VARCHAR(255), ADD CONSTRAINT fk_prx_appr_decided_by FOREIGN KEY (decided_by) REFERENCES insurance_officer (ssn);
 ALTER TABLE uploaded_file ADD COLUMN shared_with_insurer BOOLEAN NOT NULL DEFAULT FALSE;
 
--- Receptionists answer messages too, not only administrators.
 ALTER TABLE contact_request DROP FOREIGN KEY fk_contact_handled_by_ssn;
 ALTER TABLE contact_request ADD CONSTRAINT fk_contact_handled_by_staff FOREIGN KEY (handled_by_ssn) REFERENCES staff (ssn);
 
--- ---------- checks on what people type ----------
 ALTER TABLE person ADD CONSTRAINT ssn_14_digits CHECK (REGEXP_LIKE(ssn, '^[0-9]{14}$')),
   ADD CONSTRAINT first_name_filled CHECK (LENGTH(TRIM(first_name)) > 0), ADD CONSTRAINT last_name_filled CHECK (LENGTH(TRIM(last_name)) > 0);
 ALTER TABLE person_phone ADD CONSTRAINT phone_format CHECK (REGEXP_LIKE(phone, '^[0-9+ ]{7,16}$'));
@@ -78,8 +66,6 @@ ALTER TABLE card_payment ADD CONSTRAINT card_4_digits CHECK (REGEXP_LIKE(card_la
 ALTER TABLE uploaded_file ADD CONSTRAINT size_limit CHECK (size_bytes <= 10485760);
 ALTER TABLE contact_request ADD CONSTRAINT email_format CHECK (email LIKE '%_@_%._%'), ADD CONSTRAINT request_status_known CHECK (status IN ('new','answered'));
 
--- ---------- views ----------
--- The role comes from the kind of person. Someone with an account who has not booked yet is a plain user.
 CREATE VIEW person_role AS
 SELECT ssn, 'patient' AS role FROM patient
 UNION ALL SELECT ssn, 'doctor' FROM doctor
@@ -91,7 +77,6 @@ UNION ALL SELECT u.ssn, 'user' FROM user_account u
  WHERE NOT EXISTS (SELECT 1 FROM patient x WHERE x.ssn = u.ssn) AND NOT EXISTS (SELECT 1 FROM doctor x WHERE x.ssn = u.ssn)
    AND NOT EXISTS (SELECT 1 FROM staff x WHERE x.ssn = u.ssn) AND NOT EXISTS (SELECT 1 FROM insurance_officer x WHERE x.ssn = u.ssn);
 
--- Each payment with its type and reference. A pending payment without a type is cash that the front desk still has to receive.
 CREATE VIEW payment_detail AS
 SELECT y.payment_id, y.appointment_id, y.admission_id, y.amount, y.paid_at,
   CASE WHEN y.status = 'paid' AND (SELECT COALESCE(SUM(f.refund_amount), 0) FROM refund f WHERE f.payment_id = y.payment_id AND f.refund_status = 'processed') >= y.amount
@@ -104,13 +89,11 @@ LEFT JOIN card_payment k ON k.payment_id = y.payment_id
 LEFT JOIN wallet_payment w ON w.payment_id = y.payment_id
 LEFT JOIN insurance_payment i ON i.payment_id = y.payment_id;
 
--- The newest policy of each patient that has not ended.
 CREATE VIEW current_policy AS
 SELECT p.policy_id, p.patient_ssn, p.policy_no, p.coverage_percent, p.valid_to, c.company_id, c.company_name
 FROM insurance_policy p JOIN insurance_company c ON c.company_id = p.company_id
 WHERE p.policy_id = (SELECT MAX(x.policy_id) FROM insurance_policy x WHERE x.patient_ssn = p.patient_ssn AND x.valid_to > CURDATE());
 
--- ---------- changed procedures ----------
 DROP PROCEDURE sp_check_reservation;
 DROP PROCEDURE sp_check_insurance_payment;
 DELIMITER $$
@@ -152,7 +135,6 @@ BEGIN
     SELECT COUNT(*) INTO v_n FROM room_reservation
      WHERE room_id = p_room AND status <> 'cancelled' AND NOT (reservation_id <=> p_id)
        AND start_time < p_end AND end_time > p_start;
-    -- a ward has several beds, every other room takes one reservation at a time
     IF v_n >= (SELECT IF(room_type = 'ward', capacity, 1) FROM room WHERE room_id = p_room) THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'room has a conflicting reservation';
     END IF;
@@ -162,8 +144,6 @@ BEGIN
   END IF;
 END$$
 
--- Visits are paid when they are booked, before the doctor can prescribe anything,
--- so only a hospital stay needs an approval before insurance pays for it.
 CREATE PROCEDURE sp_check_insurance_payment(IN p_payment INT, IN p_policy INT)
 BEGIN
   DECLARE v_appt, v_adm, v_n INT;
@@ -192,7 +172,6 @@ BEGIN
   END IF;
 END$$
 
--- ---------- rules ----------
 CREATE TRIGGER access_log_no_update BEFORE UPDATE ON record_access FOR EACH ROW
 BEGIN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The access history cannot be changed.';
@@ -217,7 +196,6 @@ BEGIN
   END IF;
 END$$
 
--- Applies to new bookings. When a doctor changes their hours, visits that are already booked stay.
 CREATE TRIGGER doctor_hours_insert BEFORE INSERT ON appointment FOR EACH ROW
 BEGIN
   IF NEW.status = 'booked' AND NOT EXISTS (
