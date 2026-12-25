@@ -8,6 +8,13 @@ function showNode() {
 
 Object.assign(A, {
   /* admin */
+  stayReview(d) {
+    const approve = d.status === 'approved';
+    openDialog(approve ? 'Approve hospital stay' : 'Reject hospital stay',
+      `<p>${approve ? 'Confirm the administrator review approval for this admission.' : 'Provide a reason for rejecting this admission.'}</p>${field('note', 'Review note', { required: !approve, type: 'textarea', hint: 'This is an internal administrator decision, separate from insurer authorization.' })}`,
+      approve ? 'Approve stay' : 'Reject stay',
+      async f => { await api(`/admin/stays/${d.id}/review`, { status: d.status, note: f.note || null }); return approve ? 'Hospital stay approved by the administrator.' : 'Hospital stay rejected by the administrator.'; });
+  },
   async report(d) { S.rep = +d.v; await render(); $('.rep-list [aria-pressed=true]')?.focus(); },
   csv() { const t = S.reports[S.rep].title, r = S.rows; if (!r.length) return toast('There are no rows to download.'); const cell = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""')}"`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [Object.keys(r[0]), ...r.map(Object.values)].map(x => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = t.toLowerCase().replace(/ /g, '-') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
   async node(d) { S.node = d.v; await render(); $('.node.sel')?.focus({ preventScroll: true }); },
