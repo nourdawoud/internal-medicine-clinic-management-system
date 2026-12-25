@@ -954,7 +954,7 @@ BEGIN
   IF p_status <> 'pending' THEN
     UPDATE payment SET status = p_status, paid_at = IF(p_status = 'paid', NOW(), NULL) WHERE payment_id = p_payment_id;
   END IF;
-END$
+END$$
 DELIMITER ;
 CREATE VIEW v_integrity_violations AS
 SELECT
