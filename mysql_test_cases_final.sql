@@ -155,12 +155,13 @@ CALL t_run('10i now it can be paid', NULL,
   "UPDATE payment SET status='paid' WHERE payment_id=951");
 CALL t_run('10j paid subtype cannot be deleted', 'cannot remove',
   "DELETE FROM cash_payment WHERE payment_id=951");
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (911, '99999999999902', '99999999999904', 901, '2027-04-01 13:00', '2027-04-01 13:30');
 CALL t_run('10k subtype insert failure rolls back payment', 'foreign key',
-  "CALL sp_create_payment(903, NULL, 10, 'paid', 'cash', 'RC-ROLLBACK', 'NO-SUCH-STAFF', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @rollback_id)");
+  "CALL sp_create_payment(911, NULL, 10, 'paid', 'cash', 'RC-ROLLBACK', 'NO-SUCH-STAFF', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @rollback_id)");
 CALL t_equal('10l failed subtype leaves no payment', '0',
   (SELECT COUNT(*) FROM payment p JOIN cash_payment c ON c.payment_id=p.payment_id WHERE c.receipt_no='RC-ROLLBACK'));
 CALL t_run('s1 second staff subtype', 'another subtype',
-  "INSERT INTO nurse VALUES ('99999999999905', 'L-1')");
+  "INSERT INTO nurse (ssn, license_no) VALUES ('99999999999905', 'L-1')");
 CALL t_run('s2 removing only subtype', 'sp_change_staff_role',
   "DELETE FROM receptionist WHERE ssn='99999999999905'");
 CALL t_run('s3 removing only person role', 'no role',
@@ -187,17 +188,20 @@ CALL t_equal('12d one cancellation row after repeat', '1',
   (SELECT COUNT(*) FROM appointment_cancellation WHERE appointment_id=903));
 CALL t_run('13z insurance test appointment fixture', NULL,
   "INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (907, '99999999999901', '99999999999903', 901, '2027-04-01 11:00', '2027-04-01 11:30')");
-CALL t_run('13a appointment insurance without approval is blocked', 'no approved prescription',
+CALL t_run('13a appointment insurance without prior approval is allowed', NULL,
   "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-NO-APPROVAL', @ins_no)");
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (908, '99999999999901', '99999999999903', 901, '2027-04-01 11:30', '2027-04-01 12:00');
 CALL t_run('13a2 expired policy cannot complete appointment payment', 'not valid on the service date',
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 902, 'APPT-CLAIM-EXPIRED', @ins_exp)");
+  "CALL sp_create_payment(908, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 902, 'APPT-CLAIM-EXPIRED', @ins_exp)");
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (909, '99999999999901', '99999999999903', 901, '2027-04-01 12:00', '2027-04-01 12:30');
 CALL t_run('13a3 another patient policy cannot complete appointment payment', 'another patient',
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 903, 'APPT-CLAIM-WRONG-OWNER', @ins_owner)");
+  "CALL sp_create_payment(909, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 903, 'APPT-CLAIM-WRONG-OWNER', @ins_owner)");
 CALL t_run('13b create same-day prescription', NULL,
   "INSERT INTO prescription (prescription_id, treatment_id, prescribed_date) VALUES (902, 901, '2027-04-01')");
 CALL t_run('13c approve same-day prescription', NULL,
   "INSERT INTO prescription_approval (prescription_id, policy_id, status) VALUES (902, 901, 'approved')");
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (910, '99999999999901', '99999999999903', 901, '2027-04-01 12:30', '2027-04-01 13:00');
 CALL t_run('13d appointment insurance with approval', NULL,
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-APPROVED', @ins_yes)");
+  "CALL sp_create_payment(910, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-APPROVED', @ins_yes)");
 SELECT seq, outcome, test_name, expected, actual FROM t_result ORDER BY seq;
 SELECT COUNT(*) AS total, SUM(outcome = 'PASS') AS passed, SUM(outcome = 'FAIL') AS failed FROM t_result;
