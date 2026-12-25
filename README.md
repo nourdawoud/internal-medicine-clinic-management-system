@@ -1,20 +1,6 @@
 # Internal Medicine Clinic Management System
 
-A MySQL 8 database for the Internal Medicine department of a hospital, with a working website on top of it: **Nabda Hospital**, https://nabda-hospital.vercel.app
-
-Database Systems course project. All people and records are invented, and payments are simulated.
-
-## Contents
-1. [The system](#the-system)
-2. [Entities](#entities)
-3. [Relationships](#relationships)
-4. [Design decisions](#design-decisions)
-5. [Rules the database enforces](#rules-the-database-enforces)
-6. [Procedures and views](#procedures-and-views)
-7. [Mock data](#mock-data)
-8. [Mock accounts](#mock-accounts)
-9. [Project files](#project-files)
-10. [Set up the database](#set-up-the-database)
+Internal Medicine department of a hospital, with a working website on top of it: **Nabda Hospital**, https://nabda-hospital.vercel.app
 
 ## The system
 
@@ -191,28 +177,6 @@ There are 17 stored procedures. Ten of them (`sp_check_...`) hold the rules that
 
 `v_integrity_violations` shows 3 rows with the mock data. This is expected: it does not know the two insurance officers, and one mock user has not booked a visit yet.
 
-## Mock data
-
-An empty database is filled with mock data the first time the system starts. Visits and dates are created around that day, so the exact number of visits, payments and refunds changes a little. These numbers are from 25 December 2026.
-
-| Data | Rows |
-|---|---|
-| People, each with an account | 32 |
-| Patients | 12 (8 with insurance) |
-| Doctors | 12, two in each of 6 specialties |
-| Nurses, receptionists, administrators | 2, 2 and 1 |
-| Insurance companies and officers | 2 and 2 |
-| Buildings and rooms | 3 and 11 (6 clinic, 2 ward, 2 ICU, 1 operating) |
-| Appointments | 234 (170 completed, 35 cancelled, 29 booked) |
-| Payments | 231 (100 card, 65 cash, 66 insurance) |
-| Refunds | 35 (25 processed, 10 waiting) |
-| Hospital stays | 8 (3 patients are staying now) |
-| Treatments | 18 |
-| Prescriptions | 27, with 45 medicine lines from 8 medicines |
-| Vital signs | 96 |
-| Patient files | 3 |
-
-The specialties are cardiology, gastroenterology, endocrinology, nephrology, pulmonology and rheumatology. A visit costs EGP 400.
 
 ## Mock accounts
 
@@ -227,7 +191,6 @@ Sign in at https://nabda-hospital.vercel.app/#/signin
 | Insurance officer | Laila Aziz | `insurance@nabda.test` | `pass123` |
 | New user, no visit yet | Nour Salem | `user@nabda.test` | `pass123` |
 
-The emails are not real mailboxes. Please do not enter real personal information on the website. The administrator's password is not published here.
 
 ## Project files
 
@@ -241,37 +204,3 @@ The emails are not real mailboxes. Please do not enter real personal information
 | `backend/database/internal_medicine_schema_final.sql` | The main schema with corrections. **The system uses this one** |
 | `backend/database/website_additions.sql` | The 5 added tables, extra columns, views and rules |
 
-**What was corrected:** MySQL refused some statements in the original file (error 1442), because a trigger cannot lock the table it belongs to. `FOR UPDATE` was removed from those checks, and `sp_cancel_appointment` no longer adds the cancellation row itself, because a trigger already does.
-
-The ERD and the mapping show the main schema. The 5 added tables are not in them yet.
-
-## Set up the database
-
-You need MySQL 8.0.16 or newer. In MySQL Workbench:
-
-1. Open `backend/database/internal_medicine_schema_final.sql` and run the whole file. It creates the database `im_clinic`.
-2. Run `USE im_clinic;`, then open `backend/database/website_additions.sql` and run it in the same connection.
-3. Check the result. You should see 41 tables and 4 views:
-
-```sql
-USE im_clinic;
-SHOW FULL TABLES;
-```
-
-These files create empty tables. The mock data is not in the SQL files.
-
-An example query, the busiest doctors:
-
-```sql
-SELECT CONCAT(p.first_name, ' ', p.last_name) AS doctor, d.specialty,
-       COUNT(*) AS visits, SUM(a.status = 'cancelled') AS cancelled
-FROM appointment a
-JOIN doctor d ON d.ssn = a.doctor_ssn
-JOIN person p ON p.ssn = d.ssn
-GROUP BY d.ssn, p.first_name, p.last_name, d.specialty
-ORDER BY visits DESC;
-```
-
-## Credits
-
-The 3D body on the website is simplified from BodyParts3D, © 2008 Life Science Integrated Database Center, licensed under CC BY-SA 2.1 Japan.
