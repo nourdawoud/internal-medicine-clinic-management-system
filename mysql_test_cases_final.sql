@@ -26,7 +26,7 @@ END$$
 DELIMITER ;
 INSERT INTO department (dept_id, dept_code, dept_name) VALUES (901, 'T-IM', 'T Internal Medicine');
 INSERT INTO department_location (location_id, dept_id, building, floor) VALUES (901, 901, 'T', 1), (902, 901, 'T', 2);
-INSERT INTO room (room_id, location_id, room_no, room_type, capacity) VALUES (901, 901, 'T1', 'exam', 1), (902, 902, 'T2', 'exam', 1);
+INSERT INTO room (room_id, location_id, room_no, room_type, capacity) VALUES (901, 901, 'T1', 'clinic', 1), (902, 902, 'T2', 'clinic', 1);
 CALL sp_create_patient('T-P1','Pat','One','1990-01-01','F',NULL,NULL,'T-001',NULL);
 CALL sp_create_patient('T-P2','Pat','Two','1991-01-01','M',NULL,NULL,'T-002',NULL);
 CALL sp_create_doctor('T-D1','Doc','One','1980-01-01','F',NULL,NULL,901,'2020-01-01','IM','MD');
