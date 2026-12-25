@@ -18,6 +18,20 @@ const links = () => Object.keys(SCHEMA).flatMap(t => SCHEMA[t].filter(c => c.fk)
 const grid = (rows, caption) => table(caption, rows.length ? Object.keys(rows[0]).map(k => [cap(nice(k)), r => r[k] === null ? '<i class="muted">null</i>' : typeof r[k] === 'number' ? r[k].toLocaleString('en-GB') : esc(r[k]), typeof rows[0][k] === 'number' ? 'num' : '']) : [], rows, 'No rows match.');
 
 Object.assign(PAGES, {
+  async stays() {
+    const rows = await api('/admin/stays/reviews');
+    return head('Hospital stay reviews', 'Review each admission separately from the insurance company decision. Insurance payments still require insurer approval.') +
+      panel('Admissions', table('Hospital stay reviews', [
+        ['Patient', x => `${esc(x.patient)}<br><small>${esc(x.patient_no)}</small>`],
+        ['Admitting doctor', x => esc(x.doctor)],
+        ['Admitted', x => fmtDate(x.admission_date)],
+        ['Discharged', x => x.discharge_date ? fmtDate(x.discharge_date) : tag('currently admitted')],
+        ['Reason', x => esc(x.reason || '–')],
+        ['Insurance', x => x.company_name ? `${esc(x.company_name)} · ${esc(x.policy_no)}<br><small>${tag(x.insurer_status || 'not requested')}</small>` : 'No policy request'],
+        ['Admin decision', x => x.admin_status ? `${tag(x.admin_status)}<br><small>${esc(x.admin_note || 'No note')}</small>` : tag('not reviewed')],
+        ['', x => x.admin_status ? '' : btn('Approve', 'stayReview', { id: x.admission_id, status: 'approved' }, 'primary') + btn('Reject', 'stayReview', { id: x.admission_id, status: 'rejected' }, 'ghost')]
+      ], rows, 'No hospital admissions yet.'));
+  },
   async dashboard() {
     const d = await api('/admin/dashboard'), weeks = d.weeks.map(w => ({ k: fmtDate(w.from).slice(0, -5), v: w.n })), beds = d.beds;
     const used = beds.reduce((s, b) => s + b.used, 0), all = beds.reduce((s, b) => s + b.capacity, 0);
