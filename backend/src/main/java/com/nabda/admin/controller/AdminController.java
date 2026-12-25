@@ -245,6 +245,45 @@ public class AdminController {
         if (db.run("delete from " + t + where, p.toArray()) == 0) throw new Problem(404, "This row no longer exists.");
     }
 
+    /* ---------- administrator review of hospital stays ---------- */
+    @GetMapping("/stays/reviews")
+    public List<Map<String, Object>> stayReviews() {
+        return db.q("""
+            select m.admission_id, m.admission_date, m.discharge_date, m.reason,
+              concat(pp.first_name, ' ', pp.last_name) patient, pt.patient_no,
+              concat(dp.first_name, ' ', dp.last_name) doctor,
+              co.company_name, pl.policy_no, ia.status insurer_status,
+              ar.status admin_status, ar.note admin_note, ar.reviewed_at
+            from admission m
+            join patient pt on pt.ssn = m.patient_ssn
+            join person pp on pp.ssn = m.patient_ssn
+            join person dp on dp.ssn = m.admitting_doctor_ssn
+            left join admission_approval ia on ia.approval_id = (
+              select max(x.approval_id) from admission_approval x where x.admission_id = m.admission_id)
+            left join insurance_policy pl on pl.policy_id = ia.policy_id
+            left join insurance_company co on co.company_id = pl.company_id
+            left join admission_admin_review ar on ar.admission_id = m.admission_id
+            order by (ar.admission_id is null) desc, (ia.status = 'pending') desc, m.admission_date desc
+            """);
+    }
+
+    @PostMapping("/stays/{id}/review")
+    public void reviewStay(@PathVariable int id, @RequestBody Map<String, Object> body, @RequestAttribute User user) {
+        Req f = Req.of(body);
+        String status = f.oneOf("status", "approved", "rejected");
+        String note = f.text("note");
+        if (status.equals("rejected") && (note == null || note.isBlank()))
+            throw new Problem("Add a reason when rejecting a hospital stay.");
+        db.tx(() -> {
+            db.must("This hospital stay was not found.", "select admission_id from admission where admission_id = ? for update", id);
+            if (db.one("select 1 from admission_admin_review where admission_id = ?", id) != null)
+                throw new Problem(409, "An administrator has already reviewed this stay.");
+            db.insert("admission_admin_review", "admission_id", id, "admin_ssn", user.ssn(),
+                "status", status, "reviewed_at", db.now(), "note", note);
+            return null;
+        });
+    }
+
     /* ---------- medicines ---------- */
     @GetMapping("/medicines")
     public List<Map<String, Object>> medicines() {
