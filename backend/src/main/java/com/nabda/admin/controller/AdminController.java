@@ -245,6 +245,171 @@ public class AdminController {
         if (db.run("delete from " + t + where, p.toArray()) == 0) throw new Problem(404, "This row no longer exists.");
     }
 
+    /* ---------- administrator review of hospital stays ---------- */
+    @GetMapping("/stays/reviews")
+    public List<Map<String, Object>> stayReviews() {
+        return db.q("""
+            select m.admission_id, m.admission_date, m.discharge_date, m.reason,
+              concat(pp.first_name, ' ', pp.last_name) patient, pt.patient_no,
+              concat(dp.first_name, ' ', dp.last_name) doctor,
+              co.company_name, pl.policy_no, ia.status insurer_status,
+              ar.status admin_status, ar.note admin_note, ar.reviewed_at
+            from admission m
+            join patient pt on pt.ssn = m.patient_ssn
+            join person pp on pp.ssn = m.patient_ssn
+            join person dp on dp.ssn = m.admitting_doctor_ssn
+            left join admission_approval ia on ia.approval_id = (
+              select max(x.approval_id) from admission_approval x where x.admission_id = m.admission_id)
+            left join insurance_policy pl on pl.policy_id = ia.policy_id
+            left join insurance_company co on co.company_id = pl.company_id
+            left join admission_admin_review ar on ar.admission_id = m.admission_id
+            order by (ar.admission_id is null) desc, (ia.status = 'pending') desc, m.admission_date desc
+            """);
+    }
+
+    @PostMapping("/stays/{id}/review")
+    public void reviewStay(@PathVariable int id, @RequestBody Map<String, Object> body, @RequestAttribute User user) {
+        Req f = Req.of(body);
+        String status = f.oneOf("status", "approved", "rejected");
+        String note = f.text("note");
+        if (status.equals("rejected") && (note == null || note.isBlank()))
+            throw new Problem("Add a reason when rejecting a hospital stay.");
+        db.tx(() -> {
+            db.must("This hospital stay was not found.", "select admission_id from admission where admission_id = ? for update", id);
+            if (db.one("select 1 from admission_admin_review where admission_id = ?", id) != null)
+                throw new Problem(409, "An administrator has already reviewed this stay.");
+            db.insert("admission_admin_review", "admission_id", id, "admin_ssn", user.ssn(),
+                "status", status, "reviewed_at", db.now(), "note", note);
+            return null;
+        });
+    }
+
+    /* ---------- medicines ---------- */
+    @GetMapping("/medicines")
+    public List<Map<String, Object>> medicines() {
+        return db.q("""
+            select m.medication_id, m.generic_name, m.strength, m.form,
+              (select count(*) from prescription_item i where i.medication_id = m.medication_id) used
+            from medication m order by m.generic_name, m.strength, m.form""");
+    }
+
+    @PostMapping("/medicines")
+    public Map<String, Object> addMedicine(@RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        return Map.of("medication_id", db.insert("medication", "generic_name", f.need("generic_name"), "strength", f.need("strength"), "form", f.need("form")));
+    }
+
+    @PostMapping("/medicines/{id}")
+    public void editMedicine(@PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        if (db.run("update medication set generic_name = ?, strength = ?, form = ? where medication_id = ?", f.need("generic_name"), f.need("strength"), f.need("form"), id) == 0)
+            throw new Problem(404, "This medicine was not found.");
+    }
+
+    @PostMapping("/medicines/{id}/delete")
+    public void deleteMedicine(@PathVariable int id) {
+        if (db.run("delete from medication where medication_id = ?", id) == 0)
+            throw new Problem(404, "This medicine was not found.");
+    }
+
+    /* ---------- insurance companies and policies ---------- */
+    @GetMapping("/companies")
+    public List<Map<String, Object>> companies() {
+        return db.q("""
+            select c.company_id, c.company_name, c.email,
+              (select group_concat(p.phone order by p.phone separator ', ') from insurance_company_phone p where p.company_id = c.company_id) phones,
+              (select count(*) from insurance_policy pl where pl.company_id = c.company_id) policies,
+              (select count(*) from insurance_officer o where o.company_id = c.company_id) officers
+            from insurance_company c order by c.company_name""");
+    }
+
+    private void saveCompanyPhones(long companyId, String phonesText) {
+        db.run("delete from insurance_company_phone where company_id = ?", companyId);
+        if (phonesText == null) return;
+        for (String raw : phonesText.split(",")) {
+            String phone = raw.trim();
+            if (!phone.isEmpty()) db.run("insert ignore into insurance_company_phone (company_id, phone) values (?, ?)", companyId, phone);
+        }
+    }
+
+    @PostMapping("/companies")
+    public Map<String, Object> addCompany(@RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        return db.tx(() -> {
+            long id = db.insert("insurance_company", "company_name", f.need("company_name"), "email", f.need("email"));
+            saveCompanyPhones(id, f.text("phones"));
+            return Map.of("company_id", id);
+        });
+    }
+
+    @PostMapping("/companies/{id}")
+    public void editCompany(@PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        db.tx(() -> {
+            if (db.run("update insurance_company set company_name = ?, email = ? where company_id = ?", f.need("company_name"), f.need("email"), id) == 0)
+                throw new Problem(404, "This insurance company was not found.");
+            saveCompanyPhones(id, f.text("phones"));
+            return null;
+        });
+    }
+
+    @PostMapping("/companies/{id}/delete")
+    public void deleteCompany(@PathVariable int id) {
+        if (db.run("delete from insurance_company where company_id = ?", id) == 0)
+            throw new Problem(404, "This insurance company was not found.");
+    }
+
+    @GetMapping("/policies")
+    public Map<String, Object> policies() {
+        var list = db.q("""
+            select pl.policy_id, pl.company_id, c.company_name, pl.patient_ssn, pt.patient_no,
+              concat(p.first_name, ' ', p.last_name) patient, pl.policy_no, pl.coverage_percent,
+              pl.valid_from, pl.valid_to, (pl.valid_to > curdate()) active
+            from insurance_policy pl
+            join insurance_company c on c.company_id = pl.company_id
+            join patient pt on pt.ssn = pl.patient_ssn
+            join person p on p.ssn = pt.ssn
+            order by pl.valid_to > curdate() desc, c.company_name, p.last_name""");
+        var companies = db.q("select company_id, company_name from insurance_company order by company_name");
+        var patients = db.q("select pt.ssn, pt.patient_no, concat(p.first_name, ' ', p.last_name) name from patient pt join person p on p.ssn = pt.ssn order by p.first_name, p.last_name");
+        return Map.of("list", list, "companies", companies, "patients", patients);
+    }
+
+    private BigDecimal coverage(Req f) {
+        BigDecimal cov = f.number("coverage_percent");
+        if (cov.compareTo(BigDecimal.ZERO) < 0 || cov.compareTo(BigDecimal.valueOf(100)) > 0)
+            throw new Problem("Coverage must be between 0 and 100.");
+        return cov;
+    }
+
+    @PostMapping("/policies")
+    public Map<String, Object> addPolicy(@RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        BigDecimal cov = coverage(f);
+        String from = f.date("valid_from"), to = f.date("valid_to");
+        if (to.compareTo(from) < 0) throw new Problem("End date cannot be before start date.");
+        return Map.of("policy_id", db.insert("insurance_policy",
+            "company_id", f.whole("company_id"), "patient_ssn", f.need("patient_ssn"),
+            "policy_no", f.need("policy_no"), "coverage_percent", cov, "valid_from", from, "valid_to", to));
+    }
+
+    @PostMapping("/policies/{id}")
+    public void editPolicy(@PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        BigDecimal cov = coverage(f);
+        String from = f.date("valid_from"), to = f.date("valid_to");
+        if (to.compareTo(from) < 0) throw new Problem("End date cannot be before start date.");
+        if (db.run("update insurance_policy set company_id = ?, policy_no = ?, coverage_percent = ?, valid_from = ?, valid_to = ? where policy_id = ?",
+            f.whole("company_id"), f.need("policy_no"), cov, from, to, id) == 0)
+            throw new Problem(404, "This policy was not found.");
+    }
+
+    @PostMapping("/policies/{id}/delete")
+    public void deletePolicy(@PathVariable int id) {
+        if (db.run("delete from insurance_policy where policy_id = ?", id) == 0)
+            throw new Problem(404, "This policy was not found.");
+    }
+
     /* ---------- rule checks, accounts, reset ---------- */
     @GetMapping("/checks") List<Map<String, Object>> checkList() { return checks.list(); }
     @PostMapping("/checks") List<Map<String, Object>> runChecks() { return checks.run(); }

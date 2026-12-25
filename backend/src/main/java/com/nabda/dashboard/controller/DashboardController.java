@@ -83,10 +83,11 @@ public class DashboardController {
         var out = new LinkedHashMap<String, Object>(db.one("select c.company_id, c.company_name company from insurance_officer o join insurance_company c on c.company_id = o.company_id where o.ssn = ?", u.ssn()));
         Object c = out.get("company_id");
         out.put("waiting", db.count("select count(*) from prescription_approval v join insurance_policy pl on pl.policy_id = v.policy_id where pl.company_id = ? and v.status = 'pending'", c));
-        out.put("oldest", db.one("select min(v.requested_at) t from prescription_approval v join insurance_policy pl on pl.policy_id = v.policy_id where pl.company_id = ? and v.status = 'pending'", c).get("t"));
+        out.put("adm_waiting", db.count("select count(*) from admission_approval v join insurance_policy pl on pl.policy_id = v.policy_id where pl.company_id = ? and v.status = 'pending'", c));
+        out.put("oldest", db.one("select min(t) t from (select v.requested_at t from prescription_approval v join insurance_policy pl on pl.policy_id = v.policy_id where pl.company_id = ? and v.status = 'pending' union all select v.requested_at t from admission_approval v join insurance_policy pl on pl.policy_id = v.policy_id where pl.company_id = ? and v.status = 'pending') q", c, c).get("t"));
         out.put("members", db.count("select count(*) from current_policy where company_id = ?", c));
-        out.put("approved", db.count("select count(*) from prescription_approval where decided_by = ? and status = 'approved'", u.ssn()));
-        out.put("rejected", db.count("select count(*) from prescription_approval where decided_by = ? and status = 'rejected'", u.ssn()));
+        out.put("approved", db.count("select count(*) from prescription_approval where decided_by = ? and status = 'approved'", u.ssn()) + db.count("select count(*) from admission_approval where decided_by = ? and status = 'approved'", u.ssn()));
+        out.put("rejected", db.count("select count(*) from prescription_approval where decided_by = ? and status = 'rejected'", u.ssn()) + db.count("select count(*) from admission_approval where decided_by = ? and status = 'rejected'", u.ssn()));
         out.put("recent", db.q("select concat(p.first_name, ' ', p.last_name) patient, v.status approval, coalesce(v.rejection_reason, v.approval_note) decision_note, v.decided_at from prescription_approval v join prescription r on r.prescription_id = v.prescription_id join treatment_relationship t on t.treatment_id = r.treatment_id join person p on p.ssn = t.patient_ssn where v.decided_by = ? order by v.decided_at desc, v.approval_id desc limit 5", u.ssn()));
         return out;
     }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClinicService {
     public static final int FEE = 400; // consultation fee, EGP
+    public static final int STAY_DAY_RATE = 1500; // hospital stay rate per day, EGP
     public static final int REFUND_HOURS = 2; // cancel at least this long before the visit to get the money back
     public static final int DAYS_AHEAD = 10;
 
@@ -44,6 +45,33 @@ public class ClinicService {
         left join prescription_approval v on v.prescription_id = r.prescription_id
         left join insurance_policy pl on pl.policy_id = v.policy_id
         """;
+    public static final String ADMISSION_APPROVALS = """
+        select m.admission_id, m.admission_date, m.discharge_date, m.reason,
+          concat(pp.first_name, ' ', pp.last_name) patient, pt.patient_no,
+          concat(dp.first_name, ' ', dp.last_name) doctor,
+          v.approval_id, v.status approval, coalesce(v.rejection_reason, v.approval_note) decision_note, v.decided_at, v.requested_at
+        from admission_approval v
+        join admission m on m.admission_id = v.admission_id
+        join person pp on pp.ssn = m.patient_ssn
+        join patient pt on pt.ssn = m.patient_ssn
+        join person dp on dp.ssn = m.admitting_doctor_ssn
+        join insurance_policy pl on pl.policy_id = v.policy_id
+        """;
+
+    public List<Map<String, Object>> admissionApprovals(String where, Object... p) {
+        return db.q(ADMISSION_APPROVALS + where, p);
+    }
+
+    public int stayDays(String admissionDate, String dischargeDate) {
+        var from = java.time.LocalDateTime.parse(admissionDate, Db.MINUTE).toLocalDate();
+        var to = dischargeDate != null ? java.time.LocalDateTime.parse(dischargeDate, Db.MINUTE).toLocalDate() : db.clock().toLocalDate();
+        return (int) Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(from, to));
+    }
+
+    public int stayFee(String admissionDate, String dischargeDate) {
+        return stayDays(admissionDate, dischargeDate) * STAY_DAY_RATE;
+    }
+
     private final Db db;
 
     public ClinicService(Db db) { this.db = db; }
@@ -149,7 +177,13 @@ public class ClinicService {
         if (db.one("select 1 from patient where ssn = ?", ssn) != null) return false;
         db.q("select dept_id from department order by dept_id limit 1 for update"); // one new patient at a time gets the next number
         long number = db.count("select coalesce(max(cast(substring(patient_no, 3) as unsigned)), 1000) + 1 from patient");
-        db.insert("patient", "ssn", ssn, "patient_no", "P-" + number, "medical_history", f.text("medical_history"));
+        var person = db.must("This person was not found.", "select first_name, last_name, dob, sex, address, email from person where ssn = ?", ssn);
+        db.run("SET @clinic_transaction_owned = 1");
+        try {
+            db.jdbc.update("CALL sp_create_patient(?,?,?,?,?,?,?,?,?)", ssn, person.get("first_name"), person.get("last_name"), person.get("dob"), person.get("sex"), person.get("address"), person.get("email"), "P-" + number, f.text("medical_history"));
+        } finally {
+            db.run("SET @clinic_transaction_owned = NULL");
+        }
         emergency(ssn, f);
         policy(ssn, f.wholeOrNull("company_id"), f.text("policy_no"));
         return true;
@@ -167,15 +201,26 @@ public class ClinicService {
     /** The insurance that pays now, or null. */
     public Map<String, Object> policyOf(String ssn) { return db.one("select policy_id, company_id, company_name, policy_no from current_policy where patient_ssn = ?", ssn); }
 
-    /** Changes the patient's insurance. The old policy ends today and stays in the history, because earlier claims point to it. */
+    /** Changes the patient's insurance only to a policy already registered by an administrator.
+     * Patient-entered policy numbers must never create or extend coverage records.
+     * The old policy remains in history for claims that already reference it. */
     public void policy(String ssn, Integer company, String number) {
         if ((company == null) != (number == null)) throw new Problem(409, "Enter both the insurance company and the policy number, or neither.");
-        var now = policyOf(ssn);
-        if (now != null && company != null && ((Number) now.get("company_id")).intValue() == company && now.get("policy_no").equals(number)) return;
-        if (now != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_to > curdate()", ssn);
-        if (company == null) return;
-        if (db.run("update insurance_policy set valid_to = date_add(curdate(), interval 1 year) where patient_ssn = ? and company_id = ? and policy_no = ?", ssn, company, number) > 0) return;
-        db.run("insert into insurance_policy (company_id, patient_ssn, policy_no, coverage_percent, valid_from, valid_to) values (?, ?, ?, 100, curdate(), date_add(curdate(), interval 1 year))", company, ssn, number);
+        var current = policyOf(ssn);
+        if (company == null) {
+            if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
+            return;
+        }
+        var registered = db.one("""
+            select policy_id from insurance_policy
+            where patient_ssn = ? and company_id = ? and policy_no = ?
+              and curdate() between valid_from and valid_to
+            order by policy_id desc limit 1
+            """, ssn, company, number);
+        if (registered == null) throw new Problem(409, "This policy is not registered for this patient or is not currently valid. Ask the administrator to add or verify it.");
+        if (current != null && ((Number) current.get("company_id")).intValue() == company && current.get("policy_no").equals(number)) return;
+
+        if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
     }
 
     /** Today and the next ten days. */

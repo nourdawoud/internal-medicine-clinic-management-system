@@ -24,8 +24,9 @@ Object.assign(A, {
     }, () => rxWire(meds));
   },
   admit(d) {
-    openDialog(`Admit ${d.name}`, field('reason', 'Reason') + '<p class="note">The front desk will reserve the room.</p>', 'Admit patient', async f => { await api(`/charts/${enc(d.no)}/admit`, { reason: f.reason }); return 'Patient admitted. The front desk will reserve a room.'; });
+    openDialog(`Admit ${d.name}`, field('reason', 'Reason') + '<p class="note">The front desk will reserve the room. If the patient has active insurance, approval will be requested automatically.</p>', 'Admit patient', async f => { const r = await api(`/charts/${enc(d.no)}/admit`, { reason: f.reason }); return r?.approval ? 'Patient admitted. Insurance approval requested and the front desk will reserve a room.' : 'Patient admitted. The front desk will reserve a room.'; });
   },
+  async requestStayApproval(d) { await api(`/admissions/${d.id}/request-approval`, {}); toast('Insurance approval requested for this hospital stay.'); await render(); },
   discharge(d) { confirmDialog(`Discharge ${d.name}?`, `Admitted on ${fmtDate(d.since)}. The room becomes free now.`, 'Discharge patient', async () => { await api(`/admissions/${d.id}/discharge`, {}); return 'Patient discharged.'; }); },
   vitals(d) {
     openDialog(`Vitals for ${d.name}`, `<div class="grid">${field('systolic_bp', 'Systolic (mmHg)', { type: 'number' })}${field('diastolic_bp', 'Diastolic (mmHg)', { type: 'number' })}${field('heart_rate', 'Heart rate (bpm)', { type: 'number' })}${field('temp_c', 'Temperature (°C)', { type: 'number', attrs: 'step="0.1"' })}</div>`, 'Save vitals', async f => { await api(`/charts/${enc(d.no)}/vitals`, f); return 'Vitals saved.'; });
@@ -51,6 +52,10 @@ Object.assign(A, {
   decide(d) {
     const ok = d.to === 'approved';
     openDialog(ok ? 'Approve this prescription?' : 'Reject this prescription?', field('note', ok ? 'Note for the patient' : 'Reason', { required: !ok }), ok ? 'Approve prescription' : 'Reject prescription', async f => { await api(`/approvals/${d.id}/decide`, { status: d.to, reason: f.note }); return ok ? 'Prescription approved.' : 'Prescription rejected.'; });
+  },
+  decideAdmission(d) {
+    const ok = d.to === 'approved';
+    openDialog(ok ? 'Approve this hospital stay?' : 'Reject this hospital stay?', field('note', ok ? 'Note for the patient' : 'Reason', { required: !ok }), ok ? 'Approve stay' : 'Reject stay', async f => { await api(`/admission-approvals/${d.id}/decide`, { status: d.to, reason: f.note }); return ok ? 'Hospital stay approved.' : 'Hospital stay rejected.'; });
   },
   newPatient() {
     openDialog('Create an account', `<p class="note">They become a patient when you book their first visit. They add their medical details themselves.</p><div class="grid">${personFields('First password')}</div>`, 'Create account', async f => { H.next = (await api('/patients', f)).ref; return 'Account created. Now book the first visit.'; });

@@ -7,6 +7,12 @@ Object.assign(A, {
   /* Patients go on to sign in, details and payment. The front desk books at once. */
   async confirmTime() {
     const u = me(), b = { doc: P.doc, day: P.day, slot: P.slot };
+    if (P.rescheduleId) {
+      const id = P.rescheduleId;
+      const r = await api(`/appointments/${id}/reschedule`, { day: b.day, time: b.slot });
+      P.rescheduleId = null; $('#dlg').close(); toast(`Visit moved to ${fmtWhen(r.start_time)}.`);
+      DATA = null; return render();
+    }
     if (u?.role === 'receptionist') {
       if (!P.patient) return A.book(b);
       const r = await api('/appointments', { patient: P.patient, doctor: b.doc, day: b.day, time: b.slot });
@@ -19,10 +25,16 @@ Object.assign(A, {
   async book(d) {
     const u = me(), desk = u?.role === 'receptionist';
     DATA = await api('/home'); const people = desk ? await peopleOptions() : [];
-    Object.assign(P, { doc: d.doc || null, day: d.day || null, slot: d.slot || null, slots: null, patient: desk ? d.patient || people[0]?.[0] : null }); H.spec = H.text = '';
+    Object.assign(P, { doc: d.doc || null, day: d.day || null, slot: d.slot || null, slots: null, patient: desk ? d.patient || people[0]?.[0] : null, rescheduleId: d.rescheduleId || null }); H.spec = H.text = '';
     const specs = [...new Set(doctors().map(x => x.specialty))].sort();
     openDialog(desk ? 'Book a visit' : 'Choose a doctor and a time', `${desk ? field('patient', 'Patient', { options: people, value: P.patient, attrs: 'data-input="pkPatient"' }) : ''}${d.doc ? '' : `<div class="filters">${field('text', 'Name', { required: false, type: 'search', attrs: 'data-input="docText"' })}${field('spec', 'Specialty', { required: false, options: specs, blank: 'All specialties', attrs: 'data-input="docSpec"' })}</div>`}<div class="picker"></div>`);
     redraw(); if (P.doc) { await loadSlots(); redraw(); }
+  },
+  async reschedule(d) {
+    DATA ||= await api('/home');
+    const doctor = doctors().find(x => x.name === d.doctor);
+    if (!doctor) return toast('The doctor could not be found. Please refresh and try again.');
+    return A.book({ doc: doctor.id, rescheduleId: d.id });
   },
   payType(d) { CO.reason = $('#pay [name=reason]')?.value || ''; CO.method = d.v; rerun('#pay', payForm()); $$('.beats button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.v)); scene('pay'); },
   ics(d) {
@@ -37,8 +49,20 @@ Object.assign(A, {
   /* the front desk takes a payment */
   async pay(d) {
     const { insured } = await api(`/appointments/${d.id}/insurer`); DATA ||= await api('/home');
-    const extra = m => m === 'card' ? field('last4', 'Last 4 digits of the card', { attrs: 'inputmode="numeric" maxlength="4"' }) : `<p class="note">${m === 'insurance' ? 'The claim goes to the patient’s insurance company.' : 'A receipt number is created.'}</p>`;
-    openDialog('Take payment', `<p>${fmtWhen(d.when)}, Dr ${esc(d.doctor)}</p><p class="lead-num">${money(DATA.fee)}</p>${field('method', 'Payment type', { options: ['cash', 'card', ...(insured ? ['insurance'] : [])] })}<div id="pay-x">${extra('cash')}</div>`, 'Confirm payment', async f => `Payment confirmed: ${(await api(`/appointments/${d.id}/pay`, { method: f.method, last4: f.last4 })).ref}.`, dlg => { $('[name=method]', dlg).onchange = e => { $('#pay-x').innerHTML = extra(e.target.value); }; });
+    const extra = m => m === 'card' ? field('last4', 'Last 4 digits of the card', { attrs: 'inputmode="numeric" maxlength="4"' }) : m === 'wallet' ? `<div class="grid">${field('provider', 'Wallet provider', { options: ['Vodafone Cash', 'Orange Cash', 'Etisalat Cash', 'WE Pay'] })}${field('wallet_phone', 'Wallet mobile number', { type: 'tel', attrs: 'inputmode="tel" pattern="01[0125][0-9]{8}"' })}</div>` : `<p class="note">${m === 'insurance' ? 'The claim goes to the patient’s insurance company.' : 'A receipt number is created.'}</p>`;
+    openDialog('Take payment', `<p>${fmtWhen(d.when)}, Dr ${esc(d.doctor)}</p><p class="lead-num">${money(DATA.fee)}</p>${field('method', 'Payment type', { options: ['cash', 'card', 'wallet', ...(insured ? ['insurance'] : [])] })}<div id="pay-x">${extra('cash')}</div>`, 'Confirm payment', async f => `Payment confirmed: ${(await api(`/appointments/${d.id}/pay`, { method: f.method, last4: f.last4, provider: f.provider, wallet_phone: f.wallet_phone })).ref}.`, dlg => { $('[name=method]', dlg).onchange = e => { $('#pay-x').innerHTML = extra(e.target.value); }; });
+  },
+  async payStay(d) {
+    const { insured, approved } = await api(`/admissions/${d.id}/insurer`);
+    const methods = me().role === 'receptionist'
+      ? ['cash', 'card', 'wallet', ...(insured && approved ? ['insurance'] : [])]
+      : ['card', 'wallet', 'cash', ...(insured && approved ? ['insurance'] : [])];
+    const extra = m => m === 'card' ? field('last4', 'Last 4 digits of the card', { attrs: 'inputmode="numeric" maxlength="4"' }) : m === 'wallet' ? `<div class="grid">${field('provider', 'Wallet provider', { options: ['Vodafone Cash', 'Orange Cash', 'Etisalat Cash', 'WE Pay'] })}${field('wallet_phone', 'Wallet mobile number', { type: 'tel', attrs: 'inputmode="tel" pattern="01[0125][0-9]{8}"' })}</div>` : `<p class="note">${m === 'insurance' ? 'The approved hospital stay will be claimed from insurance.' : me().role === 'receptionist' ? 'A receipt number is created.' : 'Pay this amount at the front desk to complete the payment.'}</p>`;
+    const insNote = insured && !approved ? '<p class="note warn">Insurance approval is still pending or required before paying this stay with insurance.</p>' : '';
+    openDialog('Pay hospital stay', `<p>Admitted ${fmtDate(d.when)}, Dr ${esc(d.doctor)}</p><p class="lead-num">${money(d.amount)}</p>${insNote}${field('method', 'Payment type', { options: methods })}<div id="pay-x">${extra(methods[0])}</div>`, 'Confirm payment', async f => {
+      const r = await api(`/admissions/${d.id}/pay`, { method: f.method, last4: f.last4, provider: f.provider, wallet_phone: f.wallet_phone });
+      return r.pending ? `Cash payment requested (${r.ref}). Complete it at the front desk.` : `Payment confirmed: ${r.ref}.`;
+    }, dlg => { $('[name=method]', dlg).onchange = e => { $('#pay-x').innerHTML = extra(e.target.value); }; });
   },
   async gotCash(d) { await api(`/payments/${d.id}/received`, {}); toast('Cash received.'); await render(); },
   refundDone(d) {

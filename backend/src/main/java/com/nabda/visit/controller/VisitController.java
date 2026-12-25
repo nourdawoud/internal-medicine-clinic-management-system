@@ -58,7 +58,7 @@ public class VisitController {
         LocalDate day = LocalDate.parse(f.date("day"));
         String time = f.need("time"), start = day + " " + time;
         if (!clinic.bookDays().contains(day)) throw new Problem("Choose a day in the next " + ClinicService.DAYS_AHEAD + " days.");
-        String method = desk ? null : f.oneOf("method", "card", "cash", "insurance");
+        String method = desk ? null : f.oneOf("method", "card", "cash", "wallet", "insurance");
         var out = db.tx(() -> {
             boolean first = clinic.becomePatient(patient, desk ? Req.of(null) : f); // the desk does not enter medical details
             db.lock("doctor", "ssn", doctor);
@@ -68,7 +68,7 @@ public class VisitController {
             long id = db.insert("appointment", "patient_ssn", patient, "doctor_ssn", doctor, "location_id", place, "start_time", start, "end_time", ClinicService.plusHalfHour(start), "status", "booked", "reason", desk ? null : f.text("reason"));
             ClinicService.holdRoom(db, id);
             var r = new HashMap<String, Object>(Map.of("first", first, "id", id, "start_time", start));
-            if (method != null) r.put("payment", charge(user, id, patient, method, f));
+            if (method != null) r.put("payment", charge(user, id, null, ClinicService.FEE, patient, method, f));
             return r;
         });
         if (user.role().equals("user")) {
@@ -86,7 +86,33 @@ public class VisitController {
         return a;
     }
 
-    @Allow({"patient", "receptionist"}) @PostMapping("/appointments/{id}/cancel")
+    @Allow("patient") @PostMapping("/appointments/{id}/reschedule")
+    public Map<String, Object> reschedule(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        LocalDate day = LocalDate.parse(f.date("day"));
+        String time = f.need("time");
+        if (!time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) throw new Problem("Choose a valid appointment time.");
+        String start = day + " " + time, end = ClinicService.plusHalfHour(start);
+        if (!clinic.bookDays().contains(day) || start.compareTo(db.now()) <= 0)
+            throw new Problem("Choose a future time within the next " + ClinicService.DAYS_AHEAD + " days.");
+        return db.tx(() -> {
+            var a = appointment(user, id);
+            if (!"booked".equals(a.get("status")) || ((String) a.get("start_time")).compareTo(db.now()) <= 0)
+                throw new Problem(409, "Only a future booked visit can be rescheduled.");
+            String doctor = (String) a.get("doctor_ssn"), patient = (String) a.get("patient_ssn");
+            db.lock("doctor", "ssn", doctor); db.lock("patient", "ssn", patient);
+            var hours = db.one("select start_time, end_time from doctor_availability where doctor_ssn = ? and week_day = ?", doctor, ClinicService.weekDay(day));
+            if (hours == null || !ClinicService.halfHours(((String) hours.get("start_time")).substring(0, 5), ((String) hours.get("end_time")).substring(0, 5)).contains(time))
+                throw new Problem(409, "The doctor is not available at that time.");
+            if (db.one("select 1 from appointment where appointment_id <> ? and status <> 'cancelled' and start_time < ? and end_time > ? and (doctor_ssn = ? or patient_ssn = ?)", id, end, start, doctor, patient) != null)
+                throw new Problem(409, "That time conflicts with another visit. Choose another time.");
+            db.run("update appointment set start_time = ?, end_time = ? where appointment_id = ?", start, end, id);
+            db.run("update room_reservation set start_time = ?, end_time = ? where appointment_id = ? and status = 'active'", start, end, id);
+            return Map.of("appointment_id", id, "start_time", start, "end_time", end);
+        });
+    }
+
+    @Allow({ "patient", "receptionist" }) @PostMapping("/appointments/{id}/cancel")
     public Map<String, Object> cancel(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         String reason = Req.of(body).need("reason");
         return db.tx(() -> {
@@ -108,44 +134,116 @@ public class VisitController {
     @Allow({"patient", "receptionist"}) @PostMapping("/appointments/{id}/pay")
     public Map<String, Object> pay(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         Req f = Req.of(body);
-        String method = f.oneOf("method", "card", "cash", "insurance");
+        String method = f.oneOf("method", "card", "cash", "wallet", "insurance");
         return db.tx(() -> {
             var a = appointment(user, id);
             if (!a.get("status").equals("booked")) throw new Problem(409, "Only a booked visit can be paid.");
-            return charge(user, id, (String) a.get("patient_ssn"), method, f);
+            return charge(user, (long) id, null, ClinicService.FEE, (String) a.get("patient_ssn"), method, f);
         });
     }
 
-    /** One payment for one visit. Runs inside the caller's transaction. */
-    private Map<String, Object> charge(User user, long visit, String patient, String method, Req f) {
+    /** Hospital stays waiting for payment or with payment details, without medical reason or insurer name. */
+    @Allow("receptionist") @GetMapping("/stays/billing")
+    public List<Map<String, Object>> stayBilling() {
+        var list = db.q("""
+            select m.admission_id, m.admission_date, m.discharge_date,
+              concat(pp.first_name, ' ', pp.last_name) patient,
+              concat(dp.first_name, ' ', dp.last_name) doctor,
+              y.payment_id, y.status pay_status, y.method, y.amount, y.ref,
+              exists (select 1 from admission_approval a join current_policy c on c.policy_id = a.policy_id
+                      where a.admission_id = m.admission_id and a.status = 'approved') approval_ready
+            from admission m
+            join person pp on pp.ssn = m.patient_ssn
+            join person dp on dp.ssn = m.admitting_doctor_ssn
+            left join payment_detail y on y.admission_id = m.admission_id and y.status <> 'failed'
+            order by y.payment_id is not null, y.status = 'pending' desc, m.admission_date desc""");
+        for (var st : list) {
+            st.put("days", clinic.stayDays((String) st.get("admission_date"), (String) st.get("discharge_date")));
+            if (st.get("amount") == null) st.put("amount", clinic.stayFee((String) st.get("admission_date"), (String) st.get("discharge_date")));
+        }
+        return list;
+    }
+
+    @Allow({"patient", "receptionist"}) @GetMapping("/admissions/{id}/insurer")
+    public Map<String, Object> stayInsurer(@RequestAttribute User user, @PathVariable int id) {
+        var r = db.must("This stay was not found.", """
+            select m.admission_id, c.policy_id, c.company_name,
+              exists (select 1 from admission_approval a where a.admission_id = m.admission_id and a.policy_id = c.policy_id and a.status = 'approved') approved
+            from admission m left join current_policy c on c.patient_ssn = m.patient_ssn
+            where m.admission_id = ? and (? <> 'patient' or m.patient_ssn = ?)""", id, user.role(), user.ssn());
+        boolean insured = r.get("company_name") != null;
+        boolean approved = insured && ((Number) r.get("approved")).intValue() > 0;
+        var out = new HashMap<String, Object>();
+        out.put("insured", insured);
+        out.put("approved", approved);
+        if (!user.role().equals("receptionist")) out.put("company_name", r.get("company_name"));
+        return out;
+    }
+
+    @Allow({"patient", "receptionist"}) @PostMapping("/admissions/{id}/pay")
+    public Map<String, Object> payStay(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        String method = f.oneOf("method", "card", "cash", "wallet", "insurance");
+        return db.tx(() -> {
+            var m = db.must("This stay was not found.", "select patient_ssn, admission_date, discharge_date from admission where admission_id = ? for update", id);
+            if (user.role().equals("patient") && !m.get("patient_ssn").equals(user.ssn())) throw new Problem(404, "This stay was not found.");
+            int amount = clinic.stayFee((String) m.get("admission_date"), (String) m.get("discharge_date"));
+            return charge(user, null, (long) id, amount, (String) m.get("patient_ssn"), method, f);
+        });
+    }
+
+    /** One payment for one visit or hospital stay. Runs inside the caller's transaction. */
+    private Map<String, Object> charge(User user, Long visit, Long admission, int amount, String patient, String method, Req f) {
         boolean wait = method.equals("cash") && !user.role().equals("receptionist"); // the desk confirms cash
         Map<String, Object> policy = null;
         if (method.equals("insurance")) {
             if (user.ssn().equals(patient) && f.text("company_id") != null) clinic.policy(patient, f.whole("company_id"), f.text("policy_no"));
             policy = clinic.policyOf(patient);
             if (policy == null) throw new Problem("Choose the insurance company and enter the policy number.");
+            if (admission != null && db.one("select 1 from admission_approval where admission_id = ? and policy_id = ? and status = 'approved'", admission, policy.get("policy_id")) == null)
+                throw new Problem(409, "Insurance approval is required before paying for a hospital stay with insurance.");
         }
         String last4 = method.equals("card") ? f.need("last4") : "";
         if (method.equals("card") && !last4.matches("[0-9]{4}")) throw new Problem("Enter the last 4 digits of the card.");
-        if (db.one("select 1 from payment where appointment_id = ? and status <> 'failed'", visit) != null) throw new Problem(409, "This visit already has a payment.");
-        long pay = db.insert("payment", "appointment_id", visit, "amount", ClinicService.FEE);
-        String ref = switch (method) { case "cash" -> "R-"; case "card" -> "TXN-"; default -> "CL-"; } + (20000 + pay);
-        // the type is saved first, then the payment is marked as paid; waiting cash gets its receipt at the desk
-        if (!wait) {
-            switch (method) {
-                case "cash" -> db.insert("cash_payment", "payment_id", pay, "receipt_no", ref, "received_by_ssn", user.ssn());
-                case "card" -> db.insert("card_payment", "payment_id", pay, "card_type", "card", "card_last4", last4, "txn_ref", ref);
-                default -> db.insert("insurance_payment", "payment_id", pay, "policy_id", policy.get("policy_id"), "claim_no", ref);
+        String provider = method.equals("wallet") ? f.oneOf("provider", "Vodafone Cash", "Orange Cash", "Etisalat Cash", "WE Pay") : null;
+        String walletPhone = method.equals("wallet") ? f.need("wallet_phone") : null;
+        if (method.equals("wallet") && !walletPhone.matches("01[0125][0-9]{8}")) throw new Problem("Enter a valid Egyptian mobile wallet number.");
+        if (visit != null && db.one("select 1 from payment where appointment_id = ? and status <> 'failed'", visit) != null) throw new Problem(409, "This visit already has a payment.");
+        if (admission != null && db.one("select 1 from payment where admission_id = ? and status <> 'failed'", admission) != null) throw new Problem(409, "This hospital stay already has a payment.");
+        String ref = switch (method) { case "cash" -> "R-"; case "card" -> "TXN-"; case "wallet" -> "WAL-"; default -> "CL-"; } + System.currentTimeMillis();
+        int pay;
+        if (wait) {
+            // Patient cash remains pending until the receptionist records receipt; no cash subtype exists yet.
+            pay = (int) db.insert("payment", visit != null ? "appointment_id" : "admission_id", visit != null ? visit : admission, "amount", amount);
+        } else {
+            final String receipt = method.equals("cash") ? ref : null;
+            final String claim = method.equals("insurance") ? ref : null;
+            final String txn = method.equals("card") || method.equals("wallet") ? ref : null;
+            final String receivedBy = method.equals("cash") ? user.ssn() : null;
+            final String cardType = method.equals("card") ? "card" : null;
+            final String providerValue = provider;
+            final String phoneValue = walletPhone;
+            final Integer policyId = policy == null ? null : ((Number) policy.get("policy_id")).intValue();
+            db.run("SET @clinic_transaction_owned = 1");
+            try {
+                pay = db.jdbc.execute("{call sp_create_payment(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)}", (org.springframework.jdbc.core.CallableStatementCallback<Integer>) cs -> {
+                    cs.setObject(1, visit); cs.setObject(2, admission); cs.setBigDecimal(3, java.math.BigDecimal.valueOf(amount));
+                    cs.setString(4, "paid"); cs.setString(5, method); cs.setString(6, receipt); cs.setString(7, receivedBy);
+                    cs.setString(8, cardType); cs.setString(9, last4.isEmpty() ? null : last4); cs.setString(10, providerValue);
+                    cs.setString(11, phoneValue); cs.setString(12, txn); cs.setObject(13, policyId); cs.setString(14, claim);
+                    cs.registerOutParameter(15, java.sql.Types.INTEGER); cs.execute(); return cs.getInt(15);
+                });
+            } finally {
+                db.run("SET @clinic_transaction_owned = NULL");
             }
-            db.run("update payment set status = 'paid', paid_at = ? where payment_id = ?", db.now(), pay);
         }
-        return Map.of("pending", wait, "ref", ref, "method", method, "amount", ClinicService.FEE);
+        var result = new HashMap<String, Object>(); result.put("pending", wait); result.put("ref", ref); result.put("method", method); result.put("amount", amount); if (provider != null) result.put("provider", provider); return result;
     }
 
     @Allow("receptionist") @PostMapping("/payments/{id}/received")
     public void received(@RequestAttribute User user, @PathVariable int id) {
         db.tx(() -> {
-            if (db.one("select 1 from payment y join appointment a on a.appointment_id = y.appointment_id where y.payment_id = ? and y.status = 'pending' and a.status <> 'cancelled' for update", id) == null) throw new Problem(409, "This payment is not waiting for cash.");
+            if (db.one("select 1 from payment y left join appointment a on a.appointment_id = y.appointment_id where y.payment_id = ? and y.status = 'pending' and (y.admission_id is not null or a.status <> 'cancelled') for update", id) == null) throw new Problem(409, "This payment is not waiting for cash.");
             db.insert("cash_payment", "payment_id", id, "receipt_no", "R-" + (20000 + id), "received_by_ssn", user.ssn());
             return db.run("update payment set status = 'paid', paid_at = ? where payment_id = ?", db.now(), id);
         });
@@ -154,21 +252,28 @@ public class VisitController {
     @Allow("patient") @GetMapping("/patient/payments")
     public List<Map<String, Object>> payments(@RequestAttribute User user) {
         return db.q("""
-            select y.payment_id, y.amount, y.method, y.status, a.start_time, a.status appt_status, concat(dp.first_name, ' ', dp.last_name) doctor,
+            select y.payment_id, y.amount, y.method, y.status,
+              if(y.admission_id is not null, 'stay', 'visit') kind,
+              coalesce(a.start_time, m.admission_date) start_time, a.status appt_status,
+              concat(dp.first_name, ' ', dp.last_name) doctor,
               y.ref,
               (select sum(f.refund_amount) from refund f where f.payment_id = y.payment_id and f.refund_status <> 'rejected') refunded,
               (select if(f.refund_status = 'processed', 'completed', f.refund_status) from refund f where f.payment_id = y.payment_id order by f.refund_id desc limit 1) refund_status
             from payment_detail y
-            join appointment a on a.appointment_id = y.appointment_id
-            join person dp on dp.ssn = a.doctor_ssn
-            where a.patient_ssn = ? order by a.start_time desc""", user.ssn());
+            left join appointment a on a.appointment_id = y.appointment_id
+            left join admission m on m.admission_id = y.admission_id
+            join person dp on dp.ssn = coalesce(a.doctor_ssn, m.admitting_doctor_ssn)
+            where coalesce(a.patient_ssn, m.patient_ssn) = ? order by start_time desc""", user.ssn());
     }
 
     @Allow("receptionist") @GetMapping("/refunds")
     public List<Map<String, Object>> refunds() {
         return db.q("""
             select f.refund_id, f.refund_amount, if(f.refund_status = 'processed', 'completed', f.refund_status) refund_status, f.requested_at, y.amount, y.method, concat(p.first_name, ' ', p.last_name) patient
-            from refund f join payment_detail y on y.payment_id = f.payment_id join appointment a on a.appointment_id = y.appointment_id join person p on p.ssn = a.patient_ssn
+            from refund f join payment_detail y on y.payment_id = f.payment_id
+            left join appointment a on a.appointment_id = y.appointment_id
+            left join admission m on m.admission_id = y.admission_id
+            join person p on p.ssn = coalesce(a.patient_ssn, m.patient_ssn)
             order by f.refund_status = 'requested' desc, f.requested_at desc""");
     }
 

@@ -18,6 +18,20 @@ const links = () => Object.keys(SCHEMA).flatMap(t => SCHEMA[t].filter(c => c.fk)
 const grid = (rows, caption) => table(caption, rows.length ? Object.keys(rows[0]).map(k => [cap(nice(k)), r => r[k] === null ? '<i class="muted">null</i>' : typeof r[k] === 'number' ? r[k].toLocaleString('en-GB') : esc(r[k]), typeof rows[0][k] === 'number' ? 'num' : '']) : [], rows, 'No rows match.');
 
 Object.assign(PAGES, {
+  async stays() {
+    const rows = await api('/admin/stays/reviews');
+    return head('Hospital stay reviews', 'Review each admission separately from the insurance company decision. Insurance payments still require insurer approval.') +
+      panel('Admissions', table('Hospital stay reviews', [
+        ['Patient', x => `${esc(x.patient)}<br><small>${esc(x.patient_no)}</small>`],
+        ['Admitting doctor', x => esc(x.doctor)],
+        ['Admitted', x => fmtDate(x.admission_date)],
+        ['Discharged', x => x.discharge_date ? fmtDate(x.discharge_date) : tag('currently admitted')],
+        ['Reason', x => esc(x.reason || '–')],
+        ['Insurance', x => x.company_name ? `${esc(x.company_name)} · ${esc(x.policy_no)}<br><small>${tag(x.insurer_status || 'not requested')}</small>` : 'No policy request'],
+        ['Admin decision', x => x.admin_status ? `${tag(x.admin_status)}<br><small>${esc(x.admin_note || 'No note')}</small>` : tag('not reviewed')],
+        ['', x => x.admin_status ? '' : btn('Approve', 'stayReview', { id: x.admission_id, status: 'approved' }, 'primary') + btn('Reject', 'stayReview', { id: x.admission_id, status: 'rejected' }, 'ghost')]
+      ], rows, 'No hospital admissions yet.'));
+  },
   async dashboard() {
     const d = await api('/admin/dashboard'), weeks = d.weeks.map(w => ({ k: fmtDate(w.from).slice(0, -5), v: w.n })), beds = d.beds;
     const used = beds.reduce((s, b) => s + b.used, 0), all = beds.reduce((s, b) => s + b.capacity, 0);
@@ -61,6 +75,39 @@ Object.assign(PAGES, {
     return head('Rule checks', `${CHECKS.length} attempts to do something right or wrong. Each one runs on the database, then is undone.`, btn(c ? 'Run again' : 'Run all checks', 'runChecks', {}, 'primary')) +
       (c ? `<p class="result ${c.every(x => x.ok) ? 'ok' : 'bad'}" role="status">${c.filter(x => x.ok).length} of ${c.length} behaved as expected</p>` : '') +
       panel('Test cases', table('Rule checks', [['Attempt', x => esc(x.name)], ['Expected', x => cap(x.want)], ['Result', x => x.got ? cap(x.got) : 'Not run'], ['Message', x => esc(x.why || '–')], ['Passed', x => x.got ? `<span class="tag ${x.ok ? 'ok' : 'bad'}">${x.ok ? 'Yes' : 'No'}</span>` : '–']], CHECKS));
+  },
+  async medicines() {
+    const list = S.meds = await api('/admin/medicines');
+    return head('Medicines', `${plural(list.length, 'medicine')} in the catalog`, btn('Add medicine', 'medEdit', {}, 'primary')) +
+      panel('Catalog', table('Medicines', [
+        ['Generic name', m => esc(m.generic_name)],
+        ['Strength', m => esc(m.strength)],
+        ['Form', m => esc(m.form)],
+        ['Prescribed', m => `${m.used}×`, 'num'],
+        ['', m => btn('Edit', 'medEdit', { id: m.medication_id }) + btn('Delete', 'medDel', { id: m.medication_id, name: `${m.generic_name} ${m.strength}` }, 'ghost')]
+      ], list, 'No medicines yet.'));
+  },
+  async insurance() {
+    const [companies, { list: policies, companies: compOpts, patients }] = await Promise.all([api('/admin/companies'), api('/admin/policies')]);
+    S.companies = companies; S.policies = policies; S.compOpts = compOpts; S.patOpts = patients;
+    return head('Insurance', `${plural(companies.length, 'company')}, ${plural(policies.length, 'policy')}`, btn('Add company', 'compEdit', {}, 'primary') + btn('Add policy', 'polEdit', {})) +
+      panel('Insurance companies', table('Insurance companies', [
+        ['Company', c => esc(c.company_name)],
+        ['Email', c => esc(c.email)],
+        ['Phones', c => esc(c.phones || '–')],
+        ['Policies', c => c.policies, 'num'],
+        ['Officers', c => c.officers, 'num'],
+        ['', c => btn('Edit', 'compEdit', { id: c.company_id }) + btn('Delete', 'compDel', { id: c.company_id, name: c.company_name }, 'ghost')]
+      ], companies, 'No insurance companies yet.')) +
+      panel('Insurance policies', table('Insurance policies', [
+        ['Policy #', p => esc(p.policy_no)],
+        ['Company', p => esc(p.company_name)],
+        ['Patient', p => `${esc(p.patient)}<br><small>${esc(p.patient_no)}</small>`],
+        ['Coverage', p => `${p.coverage_percent}%`, 'num'],
+        ['Valid', p => `${fmtDate(p.valid_from)} to ${fmtDate(p.valid_to)}`],
+        ['Status', p => tag(p.active ? 'active' : 'expired')],
+        ['', p => btn('Edit', 'polEdit', { id: p.policy_id }) + btn('Delete', 'polDel', { id: p.policy_id, name: p.policy_no }, 'ghost')]
+      ], policies, 'No policies yet.'), btn('Add policy', 'polEdit', {}));
   },
   async people(u) {
     const r = await api('/admin/accounts');
