@@ -158,7 +158,7 @@ These rules hold even if someone changes the data directly in MySQL. The schema 
 
 ## Procedures and views
 
-There are 17 stored procedures. Ten of them (`sp_check_...`) hold the rules that the triggers call. The others do a complete task:
+There are 20 stored procedures across the base schema and the website migration. Ten of them (`sp_check_...`) hold the rules that the triggers call. The others do a complete task:
 
 | Procedure | What it does |
 |---|---|
