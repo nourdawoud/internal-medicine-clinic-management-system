@@ -62,7 +62,7 @@ jobs:
           MYSQL_PWD: root
         run: |
           set -euo pipefail
-          mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/database/internal_medicine_schema_final.sql
+          mysql --show-warnings -h127.0.0.1 -uroot < backend/database/internal_medicine_schema_final.sql
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/database/website_additions.sql
       - name: Run the team's SQL test cases
         env:
