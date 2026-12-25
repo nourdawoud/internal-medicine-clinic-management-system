@@ -2,7 +2,7 @@ name: Project verification
 
 on:
   push:
-    branches: ["main", "chore/full-project-verification", "integration/reconcile-main-2026-12-25", "fix/schema-test-alignment-2026-12-26"]
+    branches: ["main", "chore/full-project-verification", "integration/reconcile-main-2026-12-25", "fix/schema-test-alignment-2026-12-26", "fix/issue-5-completion"]
   pull_request:
     branches: ["main", "integration/reconcile-main-2026-12-25"]
   workflow_dispatch:
