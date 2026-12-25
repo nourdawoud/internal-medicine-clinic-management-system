@@ -201,15 +201,26 @@ public class ClinicService {
     /** The insurance that pays now, or null. */
     public Map<String, Object> policyOf(String ssn) { return db.one("select policy_id, company_id, company_name, policy_no from current_policy where patient_ssn = ?", ssn); }
 
-    /** Changes the patient's insurance. The old policy ends today and stays in the history, because earlier claims point to it. */
+    /** Changes the patient's insurance only to a policy already registered by an administrator.
+     * Patient-entered policy numbers must never create or extend coverage records.
+     * The old policy remains in history for claims that already reference it. */
     public void policy(String ssn, Integer company, String number) {
         if ((company == null) != (number == null)) throw new Problem(409, "Enter both the insurance company and the policy number, or neither.");
-        var now = policyOf(ssn);
-        if (now != null && company != null && ((Number) now.get("company_id")).intValue() == company && now.get("policy_no").equals(number)) return;
-        if (now != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_to > curdate()", ssn);
-        if (company == null) return;
-        if (db.run("update insurance_policy set valid_to = date_add(curdate(), interval 1 year) where patient_ssn = ? and company_id = ? and policy_no = ?", ssn, company, number) > 0) return;
-        db.run("insert into insurance_policy (company_id, patient_ssn, policy_no, coverage_percent, valid_from, valid_to) values (?, ?, ?, 100, curdate(), date_add(curdate(), interval 1 year))", company, ssn, number);
+        var current = policyOf(ssn);
+        if (company == null) {
+            if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
+            return;
+        }
+        var registered = db.one("""
+            select policy_id from insurance_policy
+            where patient_ssn = ? and company_id = ? and policy_no = ?
+              and curdate() between valid_from and valid_to
+            order by policy_id desc limit 1
+            """, ssn, company, number);
+        if (registered == null) throw new Problem(409, "This policy is not registered for this patient or is not currently valid. Ask the administrator to add or verify it.");
+        if (current != null && ((Number) current.get("company_id")).intValue() == company && current.get("policy_no").equals(number)) return;
+
+        if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
     }
 
     /** Today and the next ten days. */

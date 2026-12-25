@@ -1,3 +1,22 @@
+-- Safe additive migration: also runs when the application starts against an existing database.
+CREATE TABLE IF NOT EXISTS admission_admin_review (
+  admission_id INT NOT NULL PRIMARY KEY,
+  admin_ssn VARCHAR(20) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  reviewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  note VARCHAR(500),
+  CONSTRAINT chk_admin_stay_review_status CHECK (status IN ('approved','rejected')),
+  CONSTRAINT fk_admin_stay_review_admission FOREIGN KEY (admission_id) REFERENCES admission (admission_id),
+  CONSTRAINT fk_admin_stay_review_admin FOREIGN KEY (admin_ssn) REFERENCES admin (ssn)
+) ENGINE=InnoDB;
+
+-- Keep the runtime view in step with the schema definition on existing installations.
+CREATE OR REPLACE VIEW current_policy AS
+SELECT p.policy_id, p.patient_ssn, p.policy_no, p.coverage_percent, p.valid_to, c.company_id, c.company_name
+FROM insurance_policy p JOIN insurance_company c ON c.company_id = p.company_id
+WHERE p.policy_id = (SELECT MAX(x.policy_id) FROM insurance_policy x
+                      WHERE x.patient_ssn = p.patient_ssn AND CURDATE() BETWEEN x.valid_from AND x.valid_to);
+
 DROP PROCEDURE IF EXISTS sp_create_patient;
 DROP PROCEDURE IF EXISTS sp_create_payment;
 DELIMITER $$

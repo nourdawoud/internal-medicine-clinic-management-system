@@ -109,7 +109,8 @@ LEFT JOIN insurance_payment i ON i.payment_id = y.payment_id;
 CREATE VIEW current_policy AS
 SELECT p.policy_id, p.patient_ssn, p.policy_no, p.coverage_percent, p.valid_to, c.company_id, c.company_name
 FROM insurance_policy p JOIN insurance_company c ON c.company_id = p.company_id
-WHERE p.policy_id = (SELECT MAX(x.policy_id) FROM insurance_policy x WHERE x.patient_ssn = p.patient_ssn AND x.valid_to > CURDATE());
+WHERE p.policy_id = (SELECT MAX(x.policy_id) FROM insurance_policy x
+                      WHERE x.patient_ssn = p.patient_ssn AND CURDATE() BETWEEN x.valid_from AND x.valid_to);
 
 -- ---------- changed procedures ----------
 DROP PROCEDURE sp_check_reservation;
