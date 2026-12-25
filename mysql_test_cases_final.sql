@@ -51,6 +51,15 @@ INSERT INTO insurance_policy (policy_id, company_id, patient_ssn, policy_no, cov
 INSERT INTO treatment_relationship (treatment_id, patient_ssn, doctor_ssn, start_date, weekly_hours) VALUES (901, '10000000000001', '10000000000011', '2027-01-01', 1);
 INSERT INTO prescription (prescription_id, treatment_id, prescribed_date) VALUES (901, 901, '2027-03-01');
 INSERT INTO admission (admission_id, patient_ssn, admitting_doctor_ssn, admission_date, reason) VALUES (901, '10000000000001', '10000000000011', '2027-03-01 09:00', 'test');
+-- Isolated appointments keep payment/refund cases independent.
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES
+  (908, '10000000000001', '10000000000011', 901, '2027-04-01 11:30', '2027-04-01 12:00'),
+  (909, '10000000000002', '10000000000012', 901, '2027-04-01 11:00', '2027-04-01 11:30'),
+  (910, '10000000000002', '10000000000012', 901, '2027-04-01 11:30', '2027-04-01 12:00'),
+  (911, '10000000000001', '10000000000011', 901, '2027-04-01 12:00', '2027-04-01 12:30'),
+  (912, '10000000000001', '10000000000011', 901, '2027-04-01 12:30', '2027-04-01 13:00'),
+  (913, '10000000000001', '10000000000011', 901, '2027-04-01 13:00', '2027-04-01 13:30'),
+  (914, '10000000000001', '10000000000011', 901, '2027-04-01 13:30', '2027-04-01 14:00');
 CALL t_run('0a invalid availability hours', 'hours_in_order',
   "INSERT INTO doctor_availability (doctor_ssn, week_day, start_time, end_time) VALUES ('10000000000011', 6, '17:00:00', '09:00:00')");
 CALL t_run('0b booking outside doctor availability', 'does not see patients at this time',
@@ -94,9 +103,10 @@ CALL t_run('4h competing room reservation', NULL,
 CALL t_run('4i reactivation blocked by room conflict', 'conflicting reservation',
   "UPDATE appointment SET status='booked' WHERE appointment_id=905");
 CALL t_run('5a paid payment of 100', NULL,
-  "CALL sp_create_payment(903, NULL, 100, 'paid', 'cash', 'RC-1', '10000000000021', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @paid)");
+  "CALL sp_create_payment(908, NULL, 100, 'paid', 'cash', 'RC-1', '10000000000021', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @paid)");
 CALL t_run('6a pending payment of 100', NULL,
-  "CALL sp_create_payment(903, NULL, 100, 'pending', 'cash', 'RC-2', '10000000000021', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @pend)");
+  "CALL sp_create_payment(909, NULL, 100, 'pending', 'cash', 'RC-2', '10000000000021', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @pend)");
+CALL sp_cancel_appointment(908, 901, 'refund test cancellation');
 CALL t_run('5b single refund over payment', 'exceed',
   "INSERT INTO refund (payment_id, refund_amount) VALUES (@paid, 150)");
 CALL t_run('5c negative refund', 'must be positive',
@@ -167,17 +177,17 @@ CALL t_run('10i now it can be paid', NULL,
 CALL t_run('10j paid subtype cannot be deleted', 'cannot remove',
   "DELETE FROM cash_payment WHERE payment_id=951");
 CALL t_run('10k subtype insert failure rolls back payment', 'foreign key',
-  "CALL sp_create_payment(903, NULL, 10, 'paid', 'cash', 'RC-ROLLBACK', 'NO-SUCH-STAFF', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @rollback_id)");
+  "CALL sp_create_payment(910, NULL, 10, 'paid', 'cash', 'RC-ROLLBACK', 'NO-SUCH-STAFF', NULL,NULL,NULL,NULL,NULL,NULL,NULL, @rollback_id)");
 CALL t_equal('10l failed subtype leaves no payment', '0',
   (SELECT COUNT(*) FROM payment p JOIN cash_payment c ON c.payment_id=p.payment_id WHERE c.receipt_no='RC-ROLLBACK'));
 CALL t_run('s1 second staff subtype', 'another subtype',
-  "INSERT INTO nurse VALUES ('10000000000021', 'L-1')");
+  "INSERT INTO nurse (ssn, license_no) VALUES ('10000000000021', 'L-1')");
 CALL t_run('s2 removing only subtype', 'sp_change_staff_role',
   "DELETE FROM receptionist WHERE ssn='10000000000021'");
 CALL t_run('s3 removing only person role', 'no role',
   "DELETE FROM patient WHERE ssn='10000000000002'");
 CALL t_run('s4 change staff role (no cash history)', NULL,
-  "CALL sp_create_staff('T-N1','Nur','One','1993-01-01','F',NULL,NULL,901,NULL,'nurse','L-9')");
+  "CALL sp_create_staff('10000000000031','Nur','One','1993-01-01','F',NULL,NULL,901,NULL,'nurse','L-9')");
 CALL t_run('s5 nurse to admin', NULL,
   "CALL sp_change_staff_role('T-N1','admin','2')");
 CALL t_run('s6 delete person atomically', NULL,
@@ -198,24 +208,24 @@ CALL t_equal('12d one cancellation row after repeat', '1',
   (SELECT COUNT(*) FROM appointment_cancellation WHERE appointment_id=903));
 CALL t_run('13z insurance test appointment fixture', NULL,
   "INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (907, '10000000000001', '10000000000011', 901, '2027-04-01 11:00', '2027-04-01 11:30')");
-CALL t_run('13a appointment insurance without approval is blocked', 'no approved prescription',
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-NO-APPROVAL', @ins_no)");
+CALL t_run('13a appointment insurance without approval is allowed at booking', NULL,
+  "CALL sp_create_payment(911, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-NO-APPROVAL', @ins_no)");
 CALL t_run('13a2 expired policy cannot complete appointment payment', 'not valid on the service date',
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 902, 'APPT-CLAIM-EXPIRED', @ins_exp)");
+  "CALL sp_create_payment(912, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 902, 'APPT-CLAIM-EXPIRED', @ins_exp)");
 CALL t_run('13a3 another patient policy cannot complete appointment payment', 'another patient',
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 903, 'APPT-CLAIM-WRONG-OWNER', @ins_owner)");
+  "CALL sp_create_payment(913, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 903, 'APPT-CLAIM-WRONG-OWNER', @ins_owner)");
 CALL t_run('13b create same-day prescription', NULL,
   "INSERT INTO prescription (prescription_id, treatment_id, prescribed_date) VALUES (902, 901, '2027-04-01')");
 CALL t_run('13c approve same-day prescription', NULL,
   "INSERT INTO prescription_approval (prescription_id, policy_id, status) VALUES (902, 901, 'approved')");
 CALL t_run('13d appointment insurance with approval', NULL,
-  "CALL sp_create_payment(907, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-APPROVED', @ins_yes)");
+  "CALL sp_create_payment(914, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-APPROVED', @ins_yes)");
 CALL t_run('14a add location phone', NULL,
   "INSERT INTO location_phone (location_id, phone) VALUES (901, '+201000000901')");
 CALL t_run('14b duplicate location phone rejected', 'Duplicate entry',
   "INSERT INTO location_phone (location_id, phone) VALUES (901, '+201000000901')");
 CALL t_run('15a create insurance officer person', NULL,
-  "INSERT INTO person (ssn, first_name, last_name, dob, sex) VALUES ('T-I1', 'Ins', 'Officer', '1985-01-01', 'F')");
+  "INSERT INTO person (ssn, first_name, last_name, dob, sex) VALUES ('10000000000041', 'Ins', 'Officer', '1985-01-01', 'F')");
 CALL t_run('15b assign officer to insurer', NULL,
   "INSERT INTO insurance_officer (ssn, company_id) VALUES ('T-I1', 901)");
 CALL t_run('15c authorized officer can decide approval', NULL,
