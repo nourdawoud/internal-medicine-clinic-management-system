@@ -388,9 +388,9 @@ public class Setup implements ApplicationRunner {
         }
         db.run("update payment set status = 'paid', paid_at = ? where payment_id = ?", at, y);
         if (cancelled) {
-            // the trigger adds the cancellation row, and this fills in who, when and why
+            // the trigger may add the cancellation row; who, when and why are saved here
             db.run("update appointment set status = 'cancelled' where appointment_id = ?", id);
-            db.run("update appointment_cancellation set cancelled_by = ?, cancelled_at = ?, reason = 'Could not attend' where appointment_id = ?", users.get(p.ssn()), off, id);
+            db.run("insert into appointment_cancellation (appointment_id, cancelled_by, cancelled_at, reason) values (?, ?, ?, 'Could not attend') on duplicate key update cancelled_by = values(cancelled_by), cancelled_at = values(cancelled_at), reason = values(reason)", id, users.get(p.ssn()), off);
             boolean done = !method.equals("cash"); // cash waits for the desk
             db.insert("refund", "payment_id", y, "refund_amount", ClinicService.FEE, "refund_status", done ? "processed" : "requested", "requested_at", off, "processed_at", done ? off : null);
         }

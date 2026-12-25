@@ -92,9 +92,9 @@ public class VisitController {
         return db.tx(() -> {
             var a = appointment(user, id);
             if (!a.get("status").equals("booked") || ((String) a.get("start_time")).compareTo(db.now()) <= 0) throw new Problem(409, "Only a visit that has not started can be cancelled.");
-            // triggers add the cancellation row and release the room
+            // the trigger releases the room and may add the cancellation row; who, when and why are saved here
             db.run("update appointment set status = 'cancelled' where appointment_id = ?", id);
-            db.run("update appointment_cancellation set cancelled_by = ?, cancelled_at = ?, reason = ? where appointment_id = ?", user.id(), db.now(), reason, id);
+            db.run("insert into appointment_cancellation (appointment_id, cancelled_by, cancelled_at, reason) values (?, ?, ?, ?) on duplicate key update cancelled_by = values(cancelled_by), cancelled_at = values(cancelled_at), reason = values(reason)", id, user.id(), db.now(), reason);
             var y = db.one("select payment_id, amount, method from payment_detail where appointment_id = ? and status = 'paid'", id);
             if (y == null) return Map.of("refund", "none");
             if (!clinic.refundable((String) a.get("start_time"))) return Map.of("refund", "late");
