@@ -214,7 +214,7 @@ CALL t_run('14a create patient procedure promotes an existing person', NULL,
 CALL t_equal('14b patient procedure creates patient subtype', '1',
   (SELECT COUNT(*) FROM patient WHERE ssn='99999999999907'));
 INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time)
-VALUES (914, '99999999999902', '99999999999904', 901, '2027-04-01 14:00', '2027-04-01 14:30');
+VALUES (914, '99999999999902', '99999999999904', 901, '2027-04-01 14:30', '2027-04-01 15:00');
 CALL t_run('15a create wallet payment through stored procedure', NULL,
   "CALL sp_create_payment(914, NULL, 400, 'paid', 'wallet', NULL,NULL,NULL,NULL,'Vodafone Cash','01012345678','WALLET-TEST',NULL,NULL, @wallet_payment_id)");
 CALL t_equal('15b wallet payment subtype is visible', 'wallet',
