@@ -169,13 +169,18 @@ public class VisitController {
             final String providerValue = provider;
             final String phoneValue = walletPhone;
             final Integer policyId = policy == null ? null : ((Number) policy.get("policy_id")).intValue();
-            pay = db.jdbc.execute("{call sp_create_payment(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)}", (org.springframework.jdbc.core.CallableStatementCallback<Integer>) cs -> {
-                cs.setObject(1, visit); cs.setObject(2, null); cs.setBigDecimal(3, java.math.BigDecimal.valueOf(ClinicService.FEE));
-                cs.setString(4, "paid"); cs.setString(5, method); cs.setString(6, receipt); cs.setString(7, receivedBy);
-                cs.setString(8, cardType); cs.setString(9, last4.isEmpty() ? null : last4); cs.setString(10, providerValue);
-                cs.setString(11, phoneValue); cs.setString(12, txn); cs.setObject(13, policyId); cs.setString(14, claim);
-                cs.registerOutParameter(15, java.sql.Types.INTEGER); cs.execute(); return cs.getInt(15);
-            });
+            db.run("SET @clinic_transaction_owned = 1");
+            try {
+                pay = db.jdbc.execute("{call sp_create_payment(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)}", (org.springframework.jdbc.core.CallableStatementCallback<Integer>) cs -> {
+                    cs.setObject(1, visit); cs.setObject(2, null); cs.setBigDecimal(3, java.math.BigDecimal.valueOf(ClinicService.FEE));
+                    cs.setString(4, "paid"); cs.setString(5, method); cs.setString(6, receipt); cs.setString(7, receivedBy);
+                    cs.setString(8, cardType); cs.setString(9, last4.isEmpty() ? null : last4); cs.setString(10, providerValue);
+                    cs.setString(11, phoneValue); cs.setString(12, txn); cs.setObject(13, policyId); cs.setString(14, claim);
+                    cs.registerOutParameter(15, java.sql.Types.INTEGER); cs.execute(); return cs.getInt(15);
+                });
+            } finally {
+                db.run("SET @clinic_transaction_owned = NULL");
+            }
         }
         var result = new HashMap<String, Object>(); result.put("pending", wait); result.put("ref", ref); result.put("method", method); result.put("amount", ClinicService.FEE); if (provider != null) result.put("provider", provider); return result;
     }
