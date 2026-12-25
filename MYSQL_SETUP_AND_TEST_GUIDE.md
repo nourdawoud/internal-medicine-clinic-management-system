@@ -117,4 +117,4 @@ This optional check can be run on a fresh test database after the fixtures are p
 
 ## Reporting a failure
 
-If any statement fails or any automated test reports `FAIL`, save or screenshot the complete error from Workbench's **Action Output** panel and include the failing test name, expected result, and actual result. Do not silently skip failed tests or report the suite as passed.
+If any statement fails or any automated test reports `FAIL`, save or screenshot the complete error from Workbench's **Action Output** panel and include the failing test name, expected result, and actual result. 
