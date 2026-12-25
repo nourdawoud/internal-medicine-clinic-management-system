@@ -189,9 +189,9 @@ CALL t_run('s3 removing only person role', 'no role',
 CALL t_run('s4 change staff role (no cash history)', NULL,
   "CALL sp_create_staff('10000000000031','Nur','One','1993-01-01','F',NULL,NULL,901,NULL,'nurse','L-9')");
 CALL t_run('s5 nurse to admin', NULL,
-  "CALL sp_change_staff_role('T-N1','admin','2')");
+  "CALL sp_change_staff_role('10000000000031','admin','2')");
 CALL t_run('s6 delete person atomically', NULL,
-  "CALL sp_delete_person('T-N1')");
+  "CALL sp_delete_person('10000000000031')");
 CALL t_run('11a appointment reservation outside window', 'inside appointment time',
   "INSERT INTO room_reservation (reservation_id, room_id, appointment_id, start_time, end_time) VALUES (910, 901, 903, '2027-04-01 10:00', '2027-04-01 10:30')");
 CALL t_run('11b admission reservation outside period', 'inside admission period',
@@ -227,9 +227,9 @@ CALL t_run('14b duplicate location phone rejected', 'Duplicate entry',
 CALL t_run('15a create insurance officer person', NULL,
   "INSERT INTO person (ssn, first_name, last_name, dob, sex) VALUES ('10000000000041', 'Ins', 'Officer', '1985-01-01', 'F')");
 CALL t_run('15b assign officer to insurer', NULL,
-  "INSERT INTO insurance_officer (ssn, company_id) VALUES ('T-I1', 901)");
+  "INSERT INTO insurance_officer (ssn, company_id) VALUES ('10000000000041', 901)");
 CALL t_run('15c authorized officer can decide approval', NULL,
-  "UPDATE prescription_approval SET decided_by='T-I1', approval_note='Verified' WHERE prescription_id=901 AND policy_id=901");
+  "UPDATE prescription_approval SET decided_by='10000000000041', approval_note='Verified' WHERE prescription_id=901 AND policy_id=901");
 CALL t_run('15d non-officer cannot decide approval', 'Only an officer of the patient',
   "UPDATE prescription_approval SET decided_by='10000000000021' WHERE prescription_id=901 AND policy_id=901");
 CALL t_run('16a create uploaded file metadata', NULL,
