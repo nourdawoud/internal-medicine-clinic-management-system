@@ -2,9 +2,10 @@ name: Project verification
 
 on:
   push:
-    branches: ["main", "chore/full-project-verification"]
+    branches: ["main", "chore/full-project-verification", "integration/reconcile-main-2026-12-25"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "integration/reconcile-main-2026-12-25"]
+  workflow_dispatch:
 
 jobs:
   backend-build:
@@ -19,7 +20,7 @@ jobs:
           cache: maven
       - name: Build Spring Boot application
         working-directory: backend
-        run: bash ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+        run: mvn --batch-mode --no-transfer-progress -DskipTests package
 
   frontend-syntax:
     name: Frontend JavaScript syntax
