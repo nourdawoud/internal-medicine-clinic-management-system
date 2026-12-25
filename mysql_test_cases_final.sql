@@ -34,6 +34,9 @@ CALL sp_create_doctor('99999999999904','Doc','Two','1981-01-01','M',NULL,NULL,90
 CALL sp_create_staff('99999999999905','Rec','One','1995-01-01','F',NULL,NULL,901,NULL,'receptionist','D1');
 INSERT INTO user_account (user_id, ssn, username, password_hash) VALUES (901, '99999999999905', 't_reception', 'x');
 INSERT INTO insurance_company (company_id, company_name, email) VALUES (901, 'T Insurer', 't@example.com');
+INSERT INTO doctor_availability (doctor_ssn, week_day, start_time, end_time) VALUES
+  ('99999999999903', 5, '09:00:00', '18:00:00'),
+  ('99999999999904', 5, '09:00:00', '18:00:00');
 INSERT INTO insurance_policy (policy_id, company_id, patient_ssn, policy_no, coverage_percent, valid_from, valid_to) VALUES
   (901, 901, '99999999999901', 'CUR-1', 80, '2027-01-01', '2027-12-31'),
   (902, 901, '99999999999901', 'OLD-1', 80, '2025-01-01', '2025-12-31'),
