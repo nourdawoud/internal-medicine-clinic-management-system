@@ -208,5 +208,16 @@ CALL t_run('13c approve same-day prescription', NULL,
 INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time) VALUES (910, '99999999999901', '99999999999903', 901, '2027-04-01 12:30', '2027-04-01 13:00');
 CALL t_run('13d appointment insurance with approval', NULL,
   "CALL sp_create_payment(910, NULL, 25, 'paid', 'insurance', NULL,NULL,NULL,NULL,NULL,NULL,NULL, 901, 'APPT-CLAIM-APPROVED', @ins_yes)");
+INSERT INTO person (ssn, first_name, last_name, dob, sex) VALUES ('99999999999907', 'New', 'Patient', '1992-01-01', 'F');
+CALL t_run('14a create patient procedure promotes an existing person', NULL,
+  "CALL sp_create_patient('99999999999907','New','Patient','1992-01-01','F',NULL,NULL,'P-TEST',NULL)");
+CALL t_equal('14b patient procedure creates patient subtype', '1',
+  (SELECT COUNT(*) FROM patient WHERE ssn='99999999999907'));
+INSERT INTO appointment (appointment_id, patient_ssn, doctor_ssn, location_id, start_time, end_time)
+VALUES (914, '99999999999902', '99999999999904', 901, '2027-04-01 14:00', '2027-04-01 14:30');
+CALL t_run('15a create wallet payment through stored procedure', NULL,
+  "CALL sp_create_payment(914, NULL, 400, 'paid', 'wallet', NULL,NULL,NULL,NULL,'Vodafone Cash','01012345678','WALLET-TEST',NULL,NULL, @wallet_payment_id)");
+CALL t_equal('15b wallet payment subtype is visible', 'wallet',
+  (SELECT method FROM payment_detail WHERE appointment_id=914));
 SELECT seq, outcome, test_name, expected, actual FROM t_result ORDER BY seq;
 SELECT COUNT(*) AS total, SUM(outcome = 'PASS') AS passed, SUM(outcome = 'FAIL') AS failed FROM t_result;
