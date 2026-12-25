@@ -867,12 +867,11 @@ DELIMITER $$
 CREATE PROCEDURE sp_create_patient(IN p_ssn VARCHAR(20), IN p_first VARCHAR(100), IN p_last VARCHAR(100), IN p_dob DATE, IN p_sex CHAR(1),
   IN p_address VARCHAR(255), IN p_email VARCHAR(254), IN p_patient_no VARCHAR(30), IN p_history TEXT)
 BEGIN
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; SET @im_allow_role_delete = 0; RESIGNAL; END;
-  START TRANSACTION;
+  -- Caller owns the transaction; this procedure is safe inside the booking workflow.
   INSERT INTO person (ssn, first_name, last_name, dob, sex, address, email)
-  VALUES (p_ssn, p_first, p_last, p_dob, p_sex, p_address, p_email);
+  VALUES (p_ssn, p_first, p_last, p_dob, p_sex, p_address, p_email)
+  ON DUPLICATE KEY UPDATE ssn = VALUES(ssn);
   INSERT INTO patient (ssn, patient_no, medical_history) VALUES (p_ssn, p_patient_no, p_history);
-  COMMIT;
 END$$
 CREATE PROCEDURE sp_create_doctor(IN p_ssn VARCHAR(20), IN p_first VARCHAR(100), IN p_last VARCHAR(100), IN p_dob DATE, IN p_sex CHAR(1),
   IN p_address VARCHAR(255), IN p_email VARCHAR(254),
@@ -939,8 +938,7 @@ CREATE PROCEDURE sp_create_payment(IN p_appointment INT, IN p_admission INT, IN 
   IN p_card_type VARCHAR(30), IN p_card_last4 CHAR(4), IN p_provider VARCHAR(50), IN p_wallet_phone VARCHAR(20),
   IN p_txn_ref VARCHAR(100), IN p_policy INT, IN p_claim_no VARCHAR(100), OUT p_payment_id INT)
 BEGIN
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; SET @im_allow_role_delete = 0; RESIGNAL; END;
-  START TRANSACTION;
+  -- Caller owns the transaction; do not commit a partial booking or payment.
   IF p_method IS NULL OR p_method NOT IN ('cash','card','wallet','insurance') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'payment method is required';
   END IF;
@@ -956,8 +954,7 @@ BEGIN
   IF p_status <> 'pending' THEN
     UPDATE payment SET status = p_status, paid_at = IF(p_status = 'paid', NOW(), NULL) WHERE payment_id = p_payment_id;
   END IF;
-  COMMIT;
-END$$
+END$
 DELIMITER ;
 CREATE VIEW v_integrity_violations AS
 SELECT
