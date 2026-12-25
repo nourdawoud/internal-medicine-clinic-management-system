@@ -208,11 +208,9 @@ public class ClinicService {
         if ((company == null) != (number == null)) throw new Problem(409, "Enter both the insurance company and the policy number, or neither.");
         var current = policyOf(ssn);
         if (company == null) {
-            if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_to > curdate()", ssn);
+            if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
             return;
         }
-        if (current != null && ((Number) current.get("company_id")).intValue() == company && current.get("policy_no").equals(number)) return;
-
         var registered = db.one("""
             select policy_id from insurance_policy
             where patient_ssn = ? and company_id = ? and policy_no = ?
@@ -220,8 +218,9 @@ public class ClinicService {
             order by policy_id desc limit 1
             """, ssn, company, number);
         if (registered == null) throw new Problem(409, "This policy is not registered for this patient or is not currently valid. Ask the administrator to add or verify it.");
+        if (current != null && ((Number) current.get("company_id")).intValue() == company && current.get("policy_no").equals(number)) return;
 
-        if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_to > curdate()", ssn);
+        if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
     }
 
     /** Today and the next ten days. */
