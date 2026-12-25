@@ -25,7 +25,7 @@ The database follows a patient from the first booking to the end of treatment.
 
 ## Entities
 
-The database has **41 tables**: 36 in the main schema and 5 that were added for the website (marked with *).
+The database has **42 tables in total**: 36 in the core schema, 5 website additions, and 1 table added by `procedure_migration.sql` (`admission_admin_review`).
 
 ### People and accounts
 | Table | Primary key | What it stores |
@@ -158,7 +158,7 @@ These rules hold even if someone changes the data directly in MySQL. The schema 
 
 ## Procedures and views
 
-There are 20 stored procedures across the base schema and the website migration. Ten of them (`sp_check_...`) hold the rules that the triggers call. The others do a complete task:
+There are **18 distinct stored procedures** in the final schema: 17 core procedures, with existing routines updated by later scripts, plus `sp_upgrade_admission_approval` from the procedure migration. Ten core `sp_check_...` procedures hold rules that triggers call. The others do a complete task:
 
 | Procedure | What it does |
 |---|---|
