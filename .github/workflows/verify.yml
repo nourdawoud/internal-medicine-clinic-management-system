@@ -2,9 +2,9 @@ name: Project verification
 
 on:
   push:
-    branches: ["main", "chore/full-project-verification"]
+    branches: ["main", "chore/full-project-verification", "fix/issue-5-completion"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "chore/full-project-verification"]
 
 jobs:
   backend-build:
