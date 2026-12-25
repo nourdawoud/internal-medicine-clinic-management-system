@@ -45,6 +45,8 @@ public class Setup implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) throws Exception {
         createTables();
+        // Refresh the two procedures used by booking and payment on both fresh and existing databases.
+        runFile("db/procedure_migration.sql");
         if (db.count("select count(*) from department") == 0) {
             db.tx(() -> { fill(); return null; });
             log.info("Sample data added");
