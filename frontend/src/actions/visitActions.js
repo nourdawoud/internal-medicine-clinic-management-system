@@ -7,6 +7,12 @@ Object.assign(A, {
   /* Patients go on to sign in, details and payment. The front desk books at once. */
   async confirmTime() {
     const u = me(), b = { doc: P.doc, day: P.day, slot: P.slot };
+    if (P.rescheduleId) {
+      const id = P.rescheduleId;
+      const r = await api(`/appointments/${id}/reschedule`, { day: b.day, time: b.slot });
+      P.rescheduleId = null; $('#dlg').close(); toast(`Visit moved to ${fmtWhen(r.start_time)}.`);
+      DATA = null; return render();
+    }
     if (u?.role === 'receptionist') {
       if (!P.patient) return A.book(b);
       const r = await api('/appointments', { patient: P.patient, doctor: b.doc, day: b.day, time: b.slot });
@@ -19,10 +25,16 @@ Object.assign(A, {
   async book(d) {
     const u = me(), desk = u?.role === 'receptionist';
     DATA = await api('/home'); const people = desk ? await peopleOptions() : [];
-    Object.assign(P, { doc: d.doc || null, day: d.day || null, slot: d.slot || null, slots: null, patient: desk ? d.patient || people[0]?.[0] : null }); H.spec = H.text = '';
+    Object.assign(P, { doc: d.doc || null, day: d.day || null, slot: d.slot || null, slots: null, patient: desk ? d.patient || people[0]?.[0] : null, rescheduleId: d.rescheduleId || null }); H.spec = H.text = '';
     const specs = [...new Set(doctors().map(x => x.specialty))].sort();
     openDialog(desk ? 'Book a visit' : 'Choose a doctor and a time', `${desk ? field('patient', 'Patient', { options: people, value: P.patient, attrs: 'data-input="pkPatient"' }) : ''}${d.doc ? '' : `<div class="filters">${field('text', 'Name', { required: false, type: 'search', attrs: 'data-input="docText"' })}${field('spec', 'Specialty', { required: false, options: specs, blank: 'All specialties', attrs: 'data-input="docSpec"' })}</div>`}<div class="picker"></div>`);
     redraw(); if (P.doc) { await loadSlots(); redraw(); }
+  },
+  async reschedule(d) {
+    DATA ||= await api('/home');
+    const doctor = doctors().find(x => x.name === d.doctor);
+    if (!doctor) return toast('The doctor could not be found. Please refresh and try again.');
+    return A.book({ doc: doctor.id, rescheduleId: d.id });
   },
   payType(d) { CO.reason = $('#pay [name=reason]')?.value || ''; CO.method = d.v; rerun('#pay', payForm()); $$('.beats button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.v)); scene('pay'); },
   ics(d) {
