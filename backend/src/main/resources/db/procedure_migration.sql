@@ -16,7 +16,7 @@ BEGIN
   ON DUPLICATE KEY UPDATE ssn = VALUES(ssn);
   INSERT INTO patient (ssn, patient_no, medical_history) VALUES (p_ssn, p_patient_no, p_history);
   IF v_owns_transaction THEN COMMIT; END IF;
-END$
+END$$
 CREATE PROCEDURE sp_create_payment(IN p_appointment INT, IN p_admission INT, IN p_amount DECIMAL(10,2), IN p_status VARCHAR(10),
   IN p_method VARCHAR(10), IN p_receipt_no VARCHAR(50), IN p_received_by VARCHAR(20),
   IN p_card_type VARCHAR(30), IN p_card_last4 CHAR(4), IN p_provider VARCHAR(50), IN p_wallet_phone VARCHAR(20),
@@ -45,5 +45,5 @@ BEGIN
     UPDATE payment SET status = p_status, paid_at = IF(p_status = 'paid', NOW(), NULL) WHERE payment_id = p_payment_id;
   END IF;
   IF v_owns_transaction THEN COMMIT; END IF;
-END$
+END$$
 DELIMITER ;
