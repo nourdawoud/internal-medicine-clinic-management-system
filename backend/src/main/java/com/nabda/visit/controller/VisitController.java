@@ -108,7 +108,7 @@ public class VisitController {
     @Allow({"patient", "receptionist"}) @PostMapping("/appointments/{id}/pay")
     public Map<String, Object> pay(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         Req f = Req.of(body);
-        String method = f.oneOf("method", "card", "cash", "insurance");
+        String method = f.oneOf("method", "card", "cash", "wallet", "insurance");
         return db.tx(() -> {
             var a = appointment(user, id);
             if (!a.get("status").equals("booked")) throw new Problem(409, "Only a booked visit can be paid.");
@@ -127,17 +127,31 @@ public class VisitController {
         }
         String last4 = method.equals("card") ? f.need("last4") : "";
         if (method.equals("card") && !last4.matches("[0-9]{4}")) throw new Problem("Enter the last 4 digits of the card.");
+        String provider = method.equals("wallet") ? f.oneOf("provider", "Vodafone Cash", "Orange Cash", "Etisalat Cash", "WE Pay") : null;
+        String walletPhone = method.equals("wallet") ? f.need("wallet_phone") : null;
+        if (method.equals("wallet") && !walletPhone.matches("01[0125][0-9]{8}")) throw new Problem("Enter a valid Egyptian mobile wallet number.");
         if (db.one("select 1 from payment where appointment_id = ? and status <> 'failed'", visit) != null) throw new Problem(409, "This visit already has a payment.");
-        long pay = db.insert("payment", "appointment_id", visit, "amount", ClinicService.FEE);
-        String ref = switch (method) { case "cash" -> "R-"; case "card" -> "TXN-"; default -> "CL-"; } + (20000 + pay);
-        // the type is saved first, then the payment is marked as paid; waiting cash gets its receipt at the desk
-        if (!wait) {
-            switch (method) {
-                case "cash" -> db.insert("cash_payment", "payment_id", pay, "receipt_no", ref, "received_by_ssn", user.ssn());
-                case "card" -> db.insert("card_payment", "payment_id", pay, "card_type", "card", "card_last4", last4, "txn_ref", ref);
-                default -> db.insert("insurance_payment", "payment_id", pay, "policy_id", policy.get("policy_id"), "claim_no", ref);
-            }
-            db.run("update payment set status = 'paid', paid_at = ? where payment_id = ?", db.now(), pay);
+        String ref = switch (method) { case "cash" -> "R-"; case "card" -> "TXN-"; case "wallet" -> "WAL-"; default -> "CL-"; } + System.currentTimeMillis();
+        int pay;
+        if (wait) {
+            // Patient cash remains pending until the receptionist records receipt; no cash subtype exists yet.
+            pay = (int) db.insert("payment", "appointment_id", visit, "amount", ClinicService.FEE);
+        } else {
+            final String receipt = method.equals("cash") ? ref : null;
+            final String claim = method.equals("insurance") ? ref : null;
+            final String txn = method.equals("card") || method.equals("wallet") ? ref : null;
+            final String receivedBy = method.equals("cash") ? user.ssn() : null;
+            final String cardType = method.equals("card") ? "card" : null;
+            final String providerValue = provider;
+            final String phoneValue = walletPhone;
+            final Integer policyId = policy == null ? null : ((Number) policy.get("policy_id")).intValue();
+            pay = db.jdbc.execute("{call sp_create_payment(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)}", cs -> {
+                cs.setObject(1, visit); cs.setObject(2, null); cs.setBigDecimal(3, java.math.BigDecimal.valueOf(ClinicService.FEE));
+                cs.setString(4, "paid"); cs.setString(5, method); cs.setString(6, receipt); cs.setString(7, receivedBy);
+                cs.setString(8, cardType); cs.setString(9, last4.isEmpty() ? null : last4); cs.setString(10, providerValue);
+                cs.setString(11, phoneValue); cs.setString(12, txn); cs.setObject(13, policyId); cs.setString(14, claim);
+                cs.registerOutParameter(15, java.sql.Types.INTEGER); cs.execute(); return cs.getInt(15);
+            });
         }
         return Map.of("pending", wait, "ref", ref, "method", method, "amount", ClinicService.FEE);
     }
