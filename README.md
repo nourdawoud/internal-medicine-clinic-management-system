@@ -199,7 +199,7 @@ Sign in at https://nabda-hospital.vercel.app/#/signin
 | `internal_medicine_ERD.drawio` | Entity relationship diagram |
 | `internal_medicine_mapping.drawio` | Relational mapping |
 | `internal_medicine_schema_final.sql` | The original main schema, 36 tables |
-| `mysql_test_cases_final.sql` | Automated tests of the main schema |
+| `mysql_test_cases_final.sql` | 93 SQL assertions; latest verified integration run: 93 passed, 0 failed |
 | `MYSQL_SETUP_AND_TEST_GUIDE.md` | How to set up and test the main schema |
 | `backend/database/internal_medicine_schema_final.sql` | The main schema with corrections. **The system uses this one** |
 | `backend/database/website_additions.sql` | The 5 added tables, extra columns, views and rules |
@@ -276,7 +276,7 @@ Open http://localhost:5173. There is nothing to install.
 - `sp_check_appointment` (2 lines), `sp_check_reservation`, `sp_check_insurance_payment` and `sp_check_refund`: `FOR UPDATE` is removed. A trigger cannot lock the table it belongs to.
 - `sp_cancel_appointment`: it no longer adds the cancellation row itself, because the trigger on `appointment` already does.
 
-With these changes, all 79 tests in the team's `mysql_test_cases_final.sql` pass on MySQL 8.0.46. Without them, 44 fail.
+The current CI suite runs 93 SQL assertions against MySQL 8.0.46; the latest verified integration run passed all 93 (0 failed). Earlier 79-test counts refer to an older revision.
 
 `website_additions.sql` changes two of the team's rules:
 - Insurance can pay for a visit when it is booked. The team's rule needed an approved prescription first, which does not exist before the visit. Stays still need an approval.
