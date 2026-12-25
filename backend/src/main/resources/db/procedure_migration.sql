@@ -9,7 +9,7 @@ BEGIN
     IF v_owns_transaction THEN ROLLBACK; END IF;
     RESIGNAL;
   END;
-  IF @@in_transaction = 0 THEN START TRANSACTION; SET v_owns_transaction = TRUE; END IF;
+  IF COALESCE(@clinic_transaction_owned, 0) <> 1 THEN START TRANSACTION; SET v_owns_transaction = TRUE; END IF;
   -- Caller owns the transaction. Existing registered people can be promoted to patients without replacing their profile.
   INSERT INTO person (ssn, first_name, last_name, dob, sex, address, email)
   VALUES (p_ssn, p_first, p_last, p_dob, p_sex, p_address, p_email)
@@ -27,7 +27,7 @@ BEGIN
     IF v_owns_transaction THEN ROLLBACK; END IF;
     RESIGNAL;
   END;
-  IF @@in_transaction = 0 THEN START TRANSACTION; SET v_owns_transaction = TRUE; END IF;
+  IF COALESCE(@clinic_transaction_owned, 0) <> 1 THEN START TRANSACTION; SET v_owns_transaction = TRUE; END IF;
   -- Caller owns the transaction; do not commit a partial booking or payment.
   IF p_method IS NULL OR p_method NOT IN ('cash','card','wallet','insurance') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'payment method is required';
