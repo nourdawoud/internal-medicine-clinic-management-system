@@ -62,6 +62,39 @@ Object.assign(PAGES, {
       (c ? `<p class="result ${c.every(x => x.ok) ? 'ok' : 'bad'}" role="status">${c.filter(x => x.ok).length} of ${c.length} behaved as expected</p>` : '') +
       panel('Test cases', table('Rule checks', [['Attempt', x => esc(x.name)], ['Expected', x => cap(x.want)], ['Result', x => x.got ? cap(x.got) : 'Not run'], ['Message', x => esc(x.why || '–')], ['Passed', x => x.got ? `<span class="tag ${x.ok ? 'ok' : 'bad'}">${x.ok ? 'Yes' : 'No'}</span>` : '–']], CHECKS));
   },
+  async medicines() {
+    const list = S.meds = await api('/admin/medicines');
+    return head('Medicines', `${plural(list.length, 'medicine')} in the catalog`, btn('Add medicine', 'medEdit', {}, 'primary')) +
+      panel('Catalog', table('Medicines', [
+        ['Generic name', m => esc(m.generic_name)],
+        ['Strength', m => esc(m.strength)],
+        ['Form', m => esc(m.form)],
+        ['Prescribed', m => `${m.used}×`, 'num'],
+        ['', m => btn('Edit', 'medEdit', { id: m.medication_id }) + btn('Delete', 'medDel', { id: m.medication_id, name: `${m.generic_name} ${m.strength}` }, 'ghost')]
+      ], list, 'No medicines yet.'));
+  },
+  async insurance() {
+    const [companies, { list: policies, companies: compOpts, patients }] = await Promise.all([api('/admin/companies'), api('/admin/policies')]);
+    S.companies = companies; S.policies = policies; S.compOpts = compOpts; S.patOpts = patients;
+    return head('Insurance', `${plural(companies.length, 'company')}, ${plural(policies.length, 'policy')}`, btn('Add company', 'compEdit', {}, 'primary') + btn('Add policy', 'polEdit', {})) +
+      panel('Insurance companies', table('Insurance companies', [
+        ['Company', c => esc(c.company_name)],
+        ['Email', c => esc(c.email)],
+        ['Phones', c => esc(c.phones || '–')],
+        ['Policies', c => c.policies, 'num'],
+        ['Officers', c => c.officers, 'num'],
+        ['', c => btn('Edit', 'compEdit', { id: c.company_id }) + btn('Delete', 'compDel', { id: c.company_id, name: c.company_name }, 'ghost')]
+      ], companies, 'No insurance companies yet.')) +
+      panel('Insurance policies', table('Insurance policies', [
+        ['Policy #', p => esc(p.policy_no)],
+        ['Company', p => esc(p.company_name)],
+        ['Patient', p => `${esc(p.patient)}<br><small>${esc(p.patient_no)}</small>`],
+        ['Coverage', p => `${p.coverage_percent}%`, 'num'],
+        ['Valid', p => `${fmtDate(p.valid_from)} to ${fmtDate(p.valid_to)}`],
+        ['Status', p => tag(p.active ? 'active' : 'expired')],
+        ['', p => btn('Edit', 'polEdit', { id: p.policy_id }) + btn('Delete', 'polDel', { id: p.policy_id, name: p.policy_no }, 'ghost')]
+      ], policies, 'No policies yet.'), btn('Add policy', 'polEdit', {}));
+  },
   async people(u) {
     const r = await api('/admin/accounts');
     return head('Accounts', 'The role comes from the kind of person, so there is no separate role table. Users become patients when they book.', btn('Add an employee', 'addEmployee', {}, 'primary') + btn('Reset data', 'reset', {}, 'ghost')) + panel(plural(r.length, 'account'), table('Accounts', [['Name', x => esc(x.name)], ['Role', x => ROLE_NAME[x.role]], ['Username', x => esc(x.username)], ['Status', x => tag(x.is_active ? 'active' : 'inactive')], ['', x => x.user_id === u.id ? 'You' : btn(x.is_active ? 'Switch off' : 'Switch on', 'toggleUser', { id: x.user_id })]], r));

@@ -6,7 +6,7 @@ const NAV = {
   nurse: [['home', 'Dashboard', 'chart'], ['ward', 'Admitted patients', 'bed'], ['allpatients', 'All patients', 'users'], ['rooms', 'Rooms', 'door'], ['profile', 'Profile', 'user']],
   receptionist: [['home', 'Dashboard', 'chart'], ['desk', 'Front desk', 'calendar'], ['patients', 'Patients', 'users'], ['refunds', 'Refunds', 'card'], ['rooms', 'Rooms', 'door'], ['messages', 'Messages', 'mail'], ['profile', 'Profile', 'user']],
   officer: [['home', 'Dashboard', 'chart'], ['approvals', 'Approvals', 'shield'], ['members', 'Members', 'users'], ['shared', 'Shared files', 'file'], ['profile', 'Profile', 'user']],
-  admin: [['dashboard', 'Dashboard', 'chart'], ['reports', 'Reports', 'file'], ['map', 'Data map', 'map'], ['tables', 'Database', 'table'], ['tests', 'Rule checks', 'check'], ['people', 'Accounts', 'users'], ['messages', 'Messages', 'mail'], ['profile', 'Profile', 'user']]
+  admin: [['dashboard', 'Dashboard', 'chart'], ['reports', 'Reports', 'file'], ['medicines', 'Medicines', 'pill'], ['insurance', 'Insurance', 'shield'], ['map', 'Data map', 'map'], ['tables', 'Database', 'table'], ['tests', 'Rule checks', 'check'], ['people', 'Accounts', 'users'], ['messages', 'Messages', 'mail'], ['profile', 'Profile', 'user']]
 };
 const HIDDEN = { doctor: ['chart'], nurse: ['chart'] };
 

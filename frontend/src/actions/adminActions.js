@@ -33,6 +33,29 @@ Object.assign(A, {
     const place = () => field('location_id', 'Works in', { options: locations().map(l => [l.location_id, l.label]) });
     openDialog('Add an employee', `<div class="grid">${field('role', 'Job', { options: Object.keys(job).map(r => [r, ROLE_NAME[r]]), wide: true })}<div class="wide grid" id="job">${job.doctor()}</div>${personFields('First password')}</div>`, 'Add employee', async f => { await api('/admin/accounts', f); return 'Employee added. They can sign in now.'; }, dlg => { $('[name=role]', dlg).onchange = e => { $('#job').innerHTML = job[e.target.value](); }; });
   },
+  medEdit(d) {
+    const m = d.id ? S.meds.find(x => x.medication_id === +d.id) : {};
+    openDialog(d.id ? 'Edit medicine' : 'Add medicine', `<div class="grid">${field('generic_name', 'Generic name', { value: m.generic_name || '', wide: true })}${field('strength', 'Strength', { value: m.strength || '', hint: 'For example 500 mg or 20 mcg' })}${field('form', 'Form', { value: m.form || '', hint: 'For example tablet, capsule or inhaler' })}</div>`, d.id ? 'Save medicine' : 'Add medicine', async f => {
+      await api(d.id ? `/admin/medicines/${d.id}` : '/admin/medicines', f); return d.id ? 'Medicine saved.' : 'Medicine added.';
+    });
+  },
+  medDel(d) { confirmDialog('Delete this medicine?', `${d.name} will be removed. If a prescription uses it, this action cannot be done.`, 'Delete medicine', async () => { await api(`/admin/medicines/${d.id}/delete`, {}); return 'Medicine deleted.'; }); },
+  compEdit(d) {
+    const c = d.id ? S.companies.find(x => x.company_id === +d.id) : {};
+    openDialog(d.id ? 'Edit insurance company' : 'Add insurance company', `<div class="grid">${field('company_name', 'Company name', { value: c.company_name || '', wide: true })}${field('email', 'Email', { type: 'email', value: c.email || '', wide: true })}${field('phones', 'Phone numbers', { required: false, value: c.phones || '', wide: true, hint: 'Separate multiple numbers with commas.' })}</div>`, d.id ? 'Save company' : 'Add company', async f => {
+      await api(d.id ? `/admin/companies/${d.id}` : '/admin/companies', f); DATA = null; return d.id ? 'Company saved.' : 'Company added.';
+    });
+  },
+  compDel(d) { confirmDialog('Delete this company?', `${d.name} will be removed. If it has policies or officers, this action cannot be done.`, 'Delete company', async () => { await api(`/admin/companies/${d.id}/delete`, {}); DATA = null; return 'Company deleted.'; }); },
+  polEdit(d) {
+    const p = d.id ? S.policies.find(x => x.policy_id === +d.id) : {};
+    if (!S.compOpts.length || !S.patOpts.length) return toast('Add at least one insurance company and patient first.');
+    const companies = S.compOpts.map(c => [c.company_id, c.company_name]), patients = S.patOpts.map(x => [x.ssn, `${x.name} (${x.patient_no})`]);
+    openDialog(d.id ? 'Edit insurance policy' : 'Add insurance policy', `<div class="grid">${field('company_id', 'Company', { options: companies, value: p.company_id || companies[0][0], wide: true })}${d.id ? '' : field('patient_ssn', 'Patient', { options: patients, value: patients[0][0], wide: true })}${field('policy_no', 'Policy number', { value: p.policy_no || '' })}${field('coverage_percent', 'Coverage (%)', { type: 'number', value: p.coverage_percent ?? 80, attrs: 'step="0.01" min="0" max="100"' })}${field('valid_from', 'Valid from', { type: 'date', value: p.valid_from || today() })}${field('valid_to', 'Valid to', { type: 'date', value: p.valid_to || isoDate(addDays(new Date(), 365)) })}</div>`, d.id ? 'Save policy' : 'Add policy', async f => {
+      await api(d.id ? `/admin/policies/${d.id}` : '/admin/policies', f); return d.id ? 'Policy saved.' : 'Policy added.';
+    });
+  },
+  polDel(d) { confirmDialog('Delete this policy?', `Policy ${d.name} will be removed. If approvals or payments use it, this action cannot be done.`, 'Delete policy', async () => { await api(`/admin/policies/${d.id}/delete`, {}); return 'Policy deleted.'; }); },
   async toggleUser(d) { await api(`/admin/accounts/${d.id}/toggle`, {}); await render(); },
   reset() { confirmDialog('Reset all data?', 'Everything anyone added or changed on this site will be deleted, including new accounts. This cannot be undone.', 'Reset data', async () => { await api('/admin/reset', {}); S.checks = null; return 'Data restored.'; }); }
 });
