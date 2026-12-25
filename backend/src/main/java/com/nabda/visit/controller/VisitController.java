@@ -90,7 +90,9 @@ public class VisitController {
     public Map<String, Object> reschedule(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
         Req f = Req.of(body);
         LocalDate day = LocalDate.parse(f.date("day"));
-        String time = f.need("time"), start = day + " " + time, end = ClinicService.plusHalfHour(start);
+        String time = f.need("time");
+        if (!time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) throw new Problem("Choose a valid appointment time.");
+        String start = day + " " + time, end = ClinicService.plusHalfHour(start);
         if (!clinic.bookDays().contains(day) || start.compareTo(db.now()) <= 0)
             throw new Problem("Choose a future time within the next " + ClinicService.DAYS_AHEAD + " days.");
         return db.tx(() -> {
