@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nabda Hospital</title>
+<meta name="description" content="Nabda Hospital, Cairo. Find a doctor, choose a time and follow your care.">
+<meta name="theme-color" content="#070d12">
+<link rel="preload" href="public/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-act="skip">Skip to content</a>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="root"><p class="loading" role="status">Loading…</p></div>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>This site needs JavaScript.</noscript>
+<script src="src/services/format.js"></script>
+<script src="src/services/api.js"></script>
+<script src="src/services/state.js"></script>
+<script src="src/components/ui.js"></script>
+<script src="src/components/charts.js"></script>
+<script src="src/components/records.js"></script>
+<script src="src/pages/HomePage.js"></script>
+<script src="src/components/doctorPicker.js"></script>
+<script src="src/pages/FindUsPage.js"></script>
+<script src="src/pages/CheckoutPage.js"></script>
+<script src="src/pages/AccountPages.js"></script>
+<script src="src/components/scene.js"></script>
+<script src="src/pages/SharedPages.js"></script>
+<script src="src/pages/PatientPages.js"></script>
+<script src="src/pages/DoctorPages.js"></script>
+<script src="src/pages/NursePages.js"></script>
+<script src="src/pages/ReceptionistPages.js"></script>
+<script src="src/pages/OfficerPages.js"></script>
+<script src="src/pages/AdminPages.js"></script>
+<script src="src/actions/generalActions.js"></script>
+<script src="src/actions/visitActions.js"></script>
+<script src="src/actions/careActions.js"></script>
+<script src="src/actions/adminActions.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

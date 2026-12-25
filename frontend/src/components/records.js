@@ -1,0 +1,32 @@
+/* Parts used on several signed-in pages: visits, payments, prescriptions, files and the patient record. */
+const items = list => `<ul class="plain">${list.map(i => `<li>${esc(`${i.generic_name} ${i.strength} ${i.form}: ${i.dose_amount} ${i.dose_unit}, ${i.frequency_per_day} a day, ${i.end_date ? `${fmtDate(i.start_date)} to ${fmtDate(i.end_date)}` : `from ${fmtDate(i.start_date)}`}`)}</li>`).join('') || '<li>No medicines</li>'}</ul>`;
+const approvalCell = r => tag(r.approval || 'not needed') + (r.decision_note ? `<br><small>${esc(r.decision_note)}</small>` : '');
+const cancelable = a => a.status === 'booked' && a.start_time > now();
+const payCell = a => a.payment_id ? `${tag(a.pay_status)}<br><small>${cap(a.method)}, ${money(a.amount)}</small>` : a.status === 'cancelled' ? '–' : tag('unpaid');
+const chartLink = r => `<a href="#/app/chart/${esc(r.patient_no)}">${esc(r.patient)}</a>`;
+const visitData = a => ({ id: a.appointment_id, when: a.start_time, doctor: a.doctor, paid: a.pay_status === 'paid' ? a.amount : '', method: a.method || '', refundable: a.refundable ?? (dateOf(a.start_time) - 72e5 > Date.now()) });
+
+const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+const facts = list => `<ul class="facts">${list.map(([l, v, to]) => `<li><a href="#/app/${to}"><b>${v}</b><span>${l}</span></a></li>`).join('')}</ul>`;
+const nextCard = (kicker, title, text, acts = '') => `<section class="next"><div><p>${kicker}</p><h2>${title}</h2><p>${text}</p></div><div class="acts">${acts}</div></section>`;
+
+const wardPanel = p => panel('Current stays', table('Admitted patients', [['Room', r => `<b class="nb">${esc(r.room_no || 'None')}</b>`], ['Patient', r => `${chartLink(r)}<br><small>age ${age(r.dob)}</small>`], ['Reason', r => esc(r.reason)], ['Doctor', r => `Dr ${esc(r.doctor)}`], ['Last vitals', r => r.recorded_at ? `${r.systolic_bp}/${r.diastolic_bp} mmHg, ${r.heart_rate} bpm, ${r.temp_c} °C<br><small>${fmtWhen(r.recorded_at)}</small>` : 'None'], ['', r => btn('Record vitals', 'vitals', { no: r.patient_no, name: r.patient }, 'primary')]], p, 'Nobody is admitted.'));
+const findPeople = `<div class="filters">${field('who', 'Find a patient', { required: false, type: 'search', attrs: 'data-input="who"' })}</div>`;
+const dayPicker = () => `<div class="field day"><label for="day">Day</label><input id="day" type="date" value="${S.day || today()}" data-input="day"></div>`;
+const rxTable = (rows, doc) => table('Prescriptions', [['Date', r => fmtDate(r.prescribed_date)], doc ? ['Patient', chartLink] : ['Doctor', r => `Dr ${esc(r.doctor)}`], ['Medicines', r => items(r.items) + (r.notes ? `<small>${esc(r.notes)}</small>` : '')], ['Insurance decision', approvalCell]], rows, 'No prescriptions yet.');
+/* mode: 'own' or 'share' for the patient, 'staff' inside a record, 'who' for lists across patients */
+const filesTable = (rows, mode, empty = 'No files yet.') => table('Files', [['File', r => r.is_stored ? `<a href="/api/files/${r.file_id}" target="_blank" rel="noopener">${esc(r.original_name)}</a>` : `${esc(r.original_name)}<br><small>Details only. Add the file again.</small>`], ...(mode === 'who' ? [['Patient', r => r.patient_no ? chartLink(r) : esc(r.patient)]] : [['Added by', r => r.mine ? 'You' : esc(r.added_by)]]), ['Kind', r => esc(r.file_type)], ['Size', r => `${Math.max(1, Math.round(r.size_bytes / 1024)).toLocaleString('en-GB')} KB`, 'num'], ['Added', r => fmtDate(r.uploaded_at)], ...(mode === 'share' ? [['Insurer', r => r.is_stored ? btn(r.shared ? 'Stop sharing' : 'Share with insurer', 'share', { id: r.file_id, to: r.shared ? 'no' : 'yes' }) : '–']] : []), ...(mode === 'who' ? [] : [['', r => r.mine ? btn('Remove', 'delFile', { id: r.file_id, name: r.original_name }, 'ghost') : '']])], rows, empty);
+
+function chartBody(p, u) {
+  const no = p.patient_no, open = p.stays.find(s => !s.discharge_date), mine = p.team.find(t => t.mine), who = { no, name: p.name };
+  TWIN = { bpm: p.vitals.at(-1)?.heart_rate, organ: organOf((p.team.find(t => !t.end_date) || {}).specialty) };
+  const acts = u.role === 'doctor' ? btn('Prescribe', 'prescribe', { no }, 'primary') + (open ? btn('Discharge', 'discharge', { id: open.admission_id, name: p.name, since: open.admission_date }) : btn('Admit patient', 'admit', who)) : u.role === 'nurse' ? btn('Record vitals', 'vitals', who, 'primary') : '', add = u.role === 'patient' ? '' : btn('Add a file', 'addFile', who);
+  return `<section class="panel id"><div><h1>${esc(p.name)}</h1><p>${esc(no)}, ${p.sex === 'F' ? 'female' : 'male'}, age ${age(p.dob)}, born ${fmtDate(p.dob)}</p></div>${open ? tag('admitted') : ''}<div class="acts">${acts}</div>
+    <dl><div><dt>Medical history</dt><dd>${esc(p.medical_history || 'None recorded')}</dd></div><div><dt>Phone and email</dt><dd>${[...p.phones, p.email].filter(Boolean).map(esc).join('<br>') || 'None'}</dd></div><div><dt>Emergency contact</dt><dd>${esc(p.emergency_contact || 'None')}</dd></div><div><dt>Insurance</dt><dd>${esc(p.company_name || 'None')}</dd></div></dl></section>` +
+    panel('Vitals', vitalsChart(p.vitals) + table('Vitals', [['Measured', r => fmtWhen(r.recorded_at)], ['Blood pressure', r => `${r.systolic_bp}/${r.diastolic_bp} mmHg`], ['Heart rate', r => `${r.heart_rate} bpm`], ['Temperature', r => `${r.temp_c} °C`], ['Nurse', r => esc(r.nurse || 'Not recorded')]], p.vitals.slice(-4).reverse(), 'No measurements yet.')) +
+    panel('Visits', table('Visits', [['When', r => fmtWhen(r.start_time)], ['Doctor', r => `Dr ${esc(r.doctor)}<br><small>${esc(r.specialty)}</small>`], ['Reason', r => esc(r.reason || '–')], ['Result', r => esc(r.diagnosis || '–')], ['Status', r => tag(r.status)]], p.visits || [], 'No visits yet.')) +
+    panel('Treatment team', table('Doctors', [['Doctor', r => `Dr ${esc(r.doctor)}<br><small>${esc(r.specialty)}</small>`], ['From', r => fmtDate(r.start_date)], ['Until', r => r.end_date ? fmtDate(r.end_date) : 'Ongoing'], ['Weekly hours', r => r.weekly_hours, 'num']], p.team, 'No treatment started yet.')) +
+    (p.prescriptions ? panel('Prescriptions', rxTable(p.prescriptions, false)) : '') +
+    panel('Hospital stays', table('Admissions', [['Admitted', r => fmtDate(r.admission_date)], ['Discharged', r => r.discharge_date ? fmtDate(r.discharge_date) : tag('admitted')], ['Reason', r => esc(r.reason)], ['Doctor', r => `Dr ${esc(r.doctor)}`]], p.stays, 'No hospital stays.')) +
+    (p.files ? panel('Files', filesTable(p.files, 'staff'), add) : '');
+}

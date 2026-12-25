@@ -1,0 +1,12 @@
+target/
+node_modules/
+.vercel/
+.railway/
+.env*
+accounts.txt
+
+# Made by editors, not part of the project
+.github/modernize/
+.vscode/
+.idea/
+.claude/
