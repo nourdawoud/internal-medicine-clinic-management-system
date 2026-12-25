@@ -2,8 +2,9 @@
 
 ## Files
 
-- `internal_medicine_schema_final.sql`: creates the `im_clinic` database, tables, indexes, procedures, triggers, and integrity view.
-- `mysql_test_cases_final.sql`: inserts test fixtures and runs the automated checks.
+- `backend/database/internal_medicine_schema_final.sql`: creates the base `im_clinic` database objects.
+- `backend/database/website_additions.sql`: applies the website/database additions, including doctor availability, insurance officers, file content, location phones, and immutable record-access auditing.
+- `mysql_test_cases_final.sql`: inserts test fixtures and runs automated checks against the combined schema.
 - The ERD and relational mapping files are unchanged by this SQL-only maintenance update.
 
 ## Requirements
@@ -27,6 +28,8 @@
 
 - Run the schema on a fresh database. The script intentionally creates `im_clinic` and does not drop an existing database.
 - The test script leaves its fixtures and test results in the database. Do not run it repeatedly on the same database unless the test data has been reset.
+- Appointment fixtures require `doctor_availability` rows. The suite seeds Thursday and Saturday availability explicitly because MySQL `DAYOFWEEK()` uses 1=Sunday through 7=Saturday.
+- The test helper cleans up its prepared statement after both successful and failed dynamic SQL statements so one expected failure does not contaminate the following test.
 - To start over, first ensure that `im_clinic` contains no data you need. Then, from a separate Workbench query tab, run `DROP DATABASE im_clinic;` and execute the schema script again, followed by the test script.
 - Do not drop the database just to clear a test failure; preserve the Action Output error and test result rows so the failure can be diagnosed.
 - The integrity view `v_integrity_violations` reports people without a role, staff without exactly one staff subtype, and payments without exactly one payment subtype. A pending payment may temporarily have zero subtypes while it is being created; it must have exactly one subtype before it becomes `paid`.
