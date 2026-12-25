@@ -59,7 +59,18 @@ public class CareController {
         out.put("vitals", vitals(ssn));
         out.put("visits", db.q("select a.start_time, a.status, a.reason, a.diagnosis, d.specialty, " + NAME + " doctor from appointment a join person p on p.ssn = a.doctor_ssn join doctor d on d.ssn = p.ssn where a.patient_ssn = ? order by a.start_time desc", ssn));
         out.put("team", db.q("select t.treatment_id, t.start_date, t.end_date, t.weekly_hours, " + NAME + " doctor, d.specialty, (t.doctor_ssn = ? and t.end_date is null) mine from treatment_relationship t join person p on p.ssn = t.doctor_ssn join doctor d on d.ssn = p.ssn where t.patient_ssn = ? order by t.start_date desc", user.ssn(), ssn));
-        out.put("stays", db.q("select m.admission_id, m.admission_date, m.discharge_date, m.reason, " + NAME + " doctor from admission m join person p on p.ssn = m.admitting_doctor_ssn where m.patient_ssn = ? order by m.admission_date desc", ssn));
+        var stays = db.q("""
+            select m.admission_id, m.admission_date, m.discharge_date, m.reason, concat(p.first_name, ' ', p.last_name) doctor,
+              v.approval_id, v.status approval, coalesce(v.rejection_reason, v.approval_note) decision_note, v.decided_at,
+              y.payment_id, y.status pay_status, y.method, y.amount, y.ref
+            from admission m
+            join person p on p.ssn = m.admitting_doctor_ssn
+            left join admission_approval v on v.approval_id = (
+              select x.approval_id from admission_approval x where x.admission_id = m.admission_id order by x.approval_id desc limit 1)
+            left join payment_detail y on y.admission_id = m.admission_id and y.status <> 'failed'
+            where m.patient_ssn = ? order by m.admission_date desc""", ssn);
+        for (var st : stays) st.put("estimated_amount", clinic.stayFee((String) st.get("admission_date"), (String) st.get("discharge_date")));
+        out.put("stays", stays);
         if (!user.role().equals("patient")) {
             out.put("prescriptions", clinic.prescriptions(" where t.patient_ssn = ? order by r.prescribed_date desc, r.prescription_id desc", ssn));
             out.put("files", clinic.files(user, ssn));
@@ -194,6 +205,21 @@ public class CareController {
         if (n == 0) throw new Problem(409, "This prescription is not waiting for your decision.");
     }
 
+    @Allow("officer") @GetMapping("/admission-approvals")
+    public Map<String, Object> admissionApprovals(@RequestAttribute User user) {
+        var c = company(user);
+        return Map.of("company", c.get("company_name"), "list", clinic.admissionApprovals(" where pl.company_id = ? order by v.status = 'pending' desc, v.requested_at desc", c.get("company_id")));
+    }
+
+    @Allow("officer") @PostMapping("/admission-approvals/{id}/decide")
+    void decideAdmission(@RequestAttribute User user, @PathVariable int id, @RequestBody Map<String, Object> body) {
+        Req f = Req.of(body);
+        String to = f.oneOf("status", "approved", "rejected"), note = to.equals("rejected") ? f.need("reason") : f.text("reason");
+        boolean mine = db.one("select 1 from admission_approval v join insurance_policy pl on pl.policy_id = v.policy_id where v.approval_id = ? and pl.company_id = ?", id, company(user).get("company_id")) != null, no = to.equals("rejected");
+        int n = mine ? db.run("update admission_approval set status = ?, decided_by = ?, decided_at = ?, rejection_reason = ?, approval_note = ? where approval_id = ? and status = 'pending'", to, user.ssn(), db.now(), no ? note : null, no ? null : note, id) : 0;
+        if (n == 0) throw new Problem(409, "This hospital stay is not waiting for your decision.");
+    }
+
     @Allow("officer") @GetMapping("/members")
     public Map<String, Object> members(@RequestAttribute User user) {
         var c = company(user);
@@ -230,13 +256,30 @@ public class CareController {
 
     /* ---------- admissions: the doctor admits, then the front desk reserves the room ---------- */
     @Allow("doctor") @PostMapping("/charts/{number}/admit")
-    public void admit(@RequestAttribute User user, @PathVariable String number, @RequestBody Map<String, Object> body) {
+    public Map<String, Object> admit(@RequestAttribute User user, @PathVariable String number, @RequestBody Map<String, Object> body) {
         Req f = Req.of(body);
         String patient = clinic.patientSsn(number);
         mustBeMine(user, patient);
-        db.tx(() -> {
+        return db.tx(() -> {
             db.lock("patient", "ssn", patient);
-            return db.insert("admission", "patient_ssn", patient, "admitting_doctor_ssn", user.ssn(), "admission_date", db.now(), "reason", f.need("reason"));
+            long id = db.insert("admission", "patient_ssn", patient, "admitting_doctor_ssn", user.ssn(), "admission_date", db.now(), "reason", f.need("reason"));
+            var policy = clinic.policyOf(patient);
+            if (policy != null) db.insert("admission_approval", "admission_id", id, "policy_id", policy.get("policy_id"), "requested_at", db.now());
+            return Map.of("admission_id", id, "approval", policy != null);
+        });
+    }
+
+    @Allow("doctor") @PostMapping("/admissions/{id}/request-approval")
+    public void requestStayApproval(@RequestAttribute User user, @PathVariable int id) {
+        db.tx(() -> {
+            var m = db.must("This stay was not found.", "select patient_ssn from admission where admission_id = ? for update", id);
+            String patient = (String) m.get("patient_ssn");
+            mustBeMine(user, patient);
+            if (db.one("select 1 from admission_approval where admission_id = ? and status in ('pending', 'approved')", id) != null)
+                throw new Problem(409, "This stay already has a pending or approved insurance request.");
+            var policy = clinic.policyOf(patient);
+            if (policy == null) throw new Problem(409, "This patient has no active insurance policy.");
+            return db.insert("admission_approval", "admission_id", id, "policy_id", policy.get("policy_id"), "requested_at", db.now());
         });
     }
 

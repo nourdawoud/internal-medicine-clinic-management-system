@@ -58,6 +58,7 @@ ALTER TABLE nurse ADD COLUMN shift VARCHAR(10) NOT NULL DEFAULT 'day', ADD CONST
 ALTER TABLE appointment ADD COLUMN diagnosis VARCHAR(500);
 ALTER TABLE prescription ADD COLUMN appointment_id INT, ADD CONSTRAINT fk_prescription_appointment_id FOREIGN KEY (appointment_id) REFERENCES appointment (appointment_id);
 ALTER TABLE prescription_approval ADD COLUMN decided_by VARCHAR(20), ADD COLUMN approval_note VARCHAR(255), ADD CONSTRAINT fk_prx_appr_decided_by FOREIGN KEY (decided_by) REFERENCES insurance_officer (ssn);
+ALTER TABLE admission_approval ADD COLUMN decided_by VARCHAR(20), ADD COLUMN approval_note VARCHAR(255), ADD CONSTRAINT fk_adm_appr_decided_by FOREIGN KEY (decided_by) REFERENCES insurance_officer (ssn);
 ALTER TABLE uploaded_file ADD COLUMN shared_with_insurer BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Receptionists answer messages too, not only administrators.
@@ -249,6 +250,9 @@ BEGIN
   IF NEW.appointment_id IS NOT NULL AND EXISTS (SELECT 1 FROM payment y WHERE y.appointment_id = NEW.appointment_id AND y.status <> 'failed') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This visit already has a payment.';
   END IF;
+  IF NEW.admission_id IS NOT NULL AND EXISTS (SELECT 1 FROM payment y WHERE y.admission_id = NEW.admission_id AND y.status <> 'failed') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This hospital stay already has a payment.';
+  END IF;
 END$$
 
 CREATE TRIGGER refund_in_time_insert BEFORE INSERT ON refund FOR EACH ROW
@@ -270,6 +274,22 @@ BEGIN
 END$$
 
 CREATE TRIGGER officer_company_update BEFORE UPDATE ON prescription_approval FOR EACH ROW
+BEGIN
+  IF NEW.decided_by IS NOT NULL AND NOT ((SELECT company_id FROM insurance_officer WHERE ssn = NEW.decided_by)
+       <=> (SELECT company_id FROM insurance_policy WHERE policy_id = NEW.policy_id)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only an officer of the patient''s insurance company can decide this.';
+  END IF;
+END$$
+
+CREATE TRIGGER adm_officer_company_insert BEFORE INSERT ON admission_approval FOR EACH ROW
+BEGIN
+  IF NEW.decided_by IS NOT NULL AND NOT ((SELECT company_id FROM insurance_officer WHERE ssn = NEW.decided_by)
+       <=> (SELECT company_id FROM insurance_policy WHERE policy_id = NEW.policy_id)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only an officer of the patient''s insurance company can decide this.';
+  END IF;
+END$$
+
+CREATE TRIGGER adm_officer_company_update BEFORE UPDATE ON admission_approval FOR EACH ROW
 BEGIN
   IF NEW.decided_by IS NOT NULL AND NOT ((SELECT company_id FROM insurance_officer WHERE ssn = NEW.decided_by)
        <=> (SELECT company_id FROM insurance_policy WHERE policy_id = NEW.policy_id)) THEN

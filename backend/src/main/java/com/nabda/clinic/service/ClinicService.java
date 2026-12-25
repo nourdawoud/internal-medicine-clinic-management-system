@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClinicService {
     public static final int FEE = 400; // consultation fee, EGP
+    public static final int STAY_DAY_RATE = 1500; // hospital stay rate per day, EGP
     public static final int REFUND_HOURS = 2; // cancel at least this long before the visit to get the money back
     public static final int DAYS_AHEAD = 10;
 
@@ -44,6 +45,33 @@ public class ClinicService {
         left join prescription_approval v on v.prescription_id = r.prescription_id
         left join insurance_policy pl on pl.policy_id = v.policy_id
         """;
+    public static final String ADMISSION_APPROVALS = """
+        select m.admission_id, m.admission_date, m.discharge_date, m.reason,
+          concat(pp.first_name, ' ', pp.last_name) patient, pt.patient_no,
+          concat(dp.first_name, ' ', dp.last_name) doctor,
+          v.approval_id, v.status approval, coalesce(v.rejection_reason, v.approval_note) decision_note, v.decided_at, v.requested_at
+        from admission_approval v
+        join admission m on m.admission_id = v.admission_id
+        join person pp on pp.ssn = m.patient_ssn
+        join patient pt on pt.ssn = m.patient_ssn
+        join person dp on dp.ssn = m.admitting_doctor_ssn
+        join insurance_policy pl on pl.policy_id = v.policy_id
+        """;
+
+    public List<Map<String, Object>> admissionApprovals(String where, Object... p) {
+        return db.q(ADMISSION_APPROVALS + where, p);
+    }
+
+    public int stayDays(String admissionDate, String dischargeDate) {
+        var from = java.time.LocalDateTime.parse(admissionDate, Db.MINUTE).toLocalDate();
+        var to = dischargeDate != null ? java.time.LocalDateTime.parse(dischargeDate, Db.MINUTE).toLocalDate() : db.clock().toLocalDate();
+        return (int) Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(from, to));
+    }
+
+    public int stayFee(String admissionDate, String dischargeDate) {
+        return stayDays(admissionDate, dischargeDate) * STAY_DAY_RATE;
+    }
+
     private final Db db;
 
     public ClinicService(Db db) { this.db = db; }

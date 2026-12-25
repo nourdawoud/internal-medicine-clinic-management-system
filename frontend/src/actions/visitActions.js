@@ -52,6 +52,18 @@ Object.assign(A, {
     const extra = m => m === 'card' ? field('last4', 'Last 4 digits of the card', { attrs: 'inputmode="numeric" maxlength="4"' }) : m === 'wallet' ? `<div class="grid">${field('provider', 'Wallet provider', { options: ['Vodafone Cash', 'Orange Cash', 'Etisalat Cash', 'WE Pay'] })}${field('wallet_phone', 'Wallet mobile number', { type: 'tel', attrs: 'inputmode="tel" pattern="01[0125][0-9]{8}"' })}</div>` : `<p class="note">${m === 'insurance' ? 'The claim goes to the patient’s insurance company.' : 'A receipt number is created.'}</p>`;
     openDialog('Take payment', `<p>${fmtWhen(d.when)}, Dr ${esc(d.doctor)}</p><p class="lead-num">${money(DATA.fee)}</p>${field('method', 'Payment type', { options: ['cash', 'card', 'wallet', ...(insured ? ['insurance'] : [])] })}<div id="pay-x">${extra('cash')}</div>`, 'Confirm payment', async f => `Payment confirmed: ${(await api(`/appointments/${d.id}/pay`, { method: f.method, last4: f.last4, provider: f.provider, wallet_phone: f.wallet_phone })).ref}.`, dlg => { $('[name=method]', dlg).onchange = e => { $('#pay-x').innerHTML = extra(e.target.value); }; });
   },
+  async payStay(d) {
+    const { insured, approved } = await api(`/admissions/${d.id}/insurer`);
+    const methods = me().role === 'receptionist'
+      ? ['cash', 'card', 'wallet', ...(insured && approved ? ['insurance'] : [])]
+      : ['card', 'wallet', 'cash', ...(insured && approved ? ['insurance'] : [])];
+    const extra = m => m === 'card' ? field('last4', 'Last 4 digits of the card', { attrs: 'inputmode="numeric" maxlength="4"' }) : m === 'wallet' ? `<div class="grid">${field('provider', 'Wallet provider', { options: ['Vodafone Cash', 'Orange Cash', 'Etisalat Cash', 'WE Pay'] })}${field('wallet_phone', 'Wallet mobile number', { type: 'tel', attrs: 'inputmode="tel" pattern="01[0125][0-9]{8}"' })}</div>` : `<p class="note">${m === 'insurance' ? 'The approved hospital stay will be claimed from insurance.' : me().role === 'receptionist' ? 'A receipt number is created.' : 'Pay this amount at the front desk to complete the payment.'}</p>`;
+    const insNote = insured && !approved ? '<p class="note warn">Insurance approval is still pending or required before paying this stay with insurance.</p>' : '';
+    openDialog('Pay hospital stay', `<p>Admitted ${fmtDate(d.when)}, Dr ${esc(d.doctor)}</p><p class="lead-num">${money(d.amount)}</p>${insNote}${field('method', 'Payment type', { options: methods })}<div id="pay-x">${extra(methods[0])}</div>`, 'Confirm payment', async f => {
+      const r = await api(`/admissions/${d.id}/pay`, { method: f.method, last4: f.last4, provider: f.provider, wallet_phone: f.wallet_phone });
+      return r.pending ? `Cash payment requested (${r.ref}). Complete it at the front desk.` : `Payment confirmed: ${r.ref}.`;
+    }, dlg => { $('[name=method]', dlg).onchange = e => { $('#pay-x').innerHTML = extra(e.target.value); }; });
+  },
   async gotCash(d) { await api(`/payments/${d.id}/received`, {}); toast('Cash received.'); await render(); },
   refundDone(d) {
     const ok = d.to === 'completed';

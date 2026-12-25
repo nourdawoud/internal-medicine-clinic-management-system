@@ -29,7 +29,7 @@ Object.assign(PAGES, {
   record: async u => head('Health record') + chartBody(await api('/patient/record'), u),
   async payments() {
     const p = await api('/patient/payments');
-    return head('Payments', 'Cancel at least 2 hours before a visit to get your money back.') + panel('Your payments', table('Payments', [['Visit', r => `${fmtDate(r.start_time)}<br><small>Dr ${esc(r.doctor)}</small>`], ['Type', r => cap(r.method)], ['Reference', r => esc(r.ref)], ['Amount', r => money(r.amount), 'num'], ['Status', r => tag(r.status)], ['Refund', r => r.refund_status ? `${tag(r.refund_status)}<br><small>${r.refunded ? money(r.refunded) : ''}</small>` : '–']], p, 'No payments yet.'));
+    return head('Payments', 'Cancel at least 2 hours before a visit to get your money back.') + panel('Your payments', table('Payments', [['For', r => `${r.kind === 'stay' ? 'Hospital stay' : 'Visit'} · ${fmtDate(r.start_time)}<br><small>Dr ${esc(r.doctor)}</small>`], ['Type', r => cap(r.method)], ['Reference', r => esc(r.ref)], ['Amount', r => money(r.amount), 'num'], ['Status', r => tag(r.status)], ['Refund', r => r.refund_status ? `${tag(r.refund_status)}<br><small>${r.refunded ? money(r.refunded) : ''}</small>` : '–']], p, 'No payments yet.'));
   },
   async files() {
     const { files, seen, insured } = await api('/patient/files');
