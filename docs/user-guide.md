@@ -85,9 +85,7 @@ You do not see medical details or the name of the insurance company.
 | Add or change a medicine | **Medicines** | **Add medicine** or **Edit**. A medicine that was prescribed cannot be deleted |
 | Add an insurance company or a policy | **Insurance** | **Add company** or **Add policy**. The person must already be a patient |
 | Read a report | **Reports** | Choose the report and the dates. **Download CSV** opens in Excel |
-| See the tables and how they connect | **Data map** | Choose a table |
 | Correct a row | **Database** | Choose the table, then **Edit** |
-| Show that the rules work | **Rule checks** | **Run all checks**. Everything is undone afterwards |
 | Add an employee | **Accounts** | **Add an employee** |
 | Stop someone from signing in | **Accounts** | **Switch off** |
 
