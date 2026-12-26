@@ -1534,6 +1534,58 @@
             </Array>
           </mxGeometry>
         </mxCell>
+        <mxCell id="g_by" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="decided_by  (FK, NULL)" vertex="1">
+          <mxGeometry height="40" width="160" x="3160" y="1640" as="geometry" />
+        </mxCell>
+        <mxCell id="g_note" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="approval_note (NULL)" vertex="1">
+          <mxGeometry height="40" width="160" x="3320" y="1640" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" edge="1" parent="1" source="g_by" style="rounded=0;html=1;strokeColor=#1565C0;strokeWidth=2;endArrow=block;endFill=1;endSize=8;jumpStyle=arc;jumpSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="io_0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="3240" y="1720" />
+              <mxPoint x="1100" y="1720" />
+              <mxPoint x="1100" y="1640" />
+              <mxPoint x="570" y="1640" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ar" parent="1" style="rounded=0;html=1;fillColor=#616161;strokeColor=#616161;fontColor=#FFFFFF;fontSize=12;fontStyle=1;" value="ADMISSION_ADMIN_REVIEW *" vertex="1">
+          <mxGeometry height="40" width="230" x="2160" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="ar_0" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="&lt;u&gt;admission_id  (PK, FK)&lt;/u&gt;" vertex="1">
+          <mxGeometry height="40" width="180" x="2400" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="ar_1" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="admin_ssn  (FK)" vertex="1">
+          <mxGeometry height="40" width="140" x="2580" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="ar_2" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="status" vertex="1">
+          <mxGeometry height="40" width="80" x="2720" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="ar_3" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="reviewed_at" vertex="1">
+          <mxGeometry height="40" width="120" x="2800" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="ar_4" parent="1" style="rounded=0;html=1;fillColor=#BDD3ED;strokeColor=#616161;fontColor=#111111;fontSize=12;fontStyle=0;" value="note  (NULL)" vertex="1">
+          <mxGeometry height="40" width="120" x="2920" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" edge="1" parent="1" source="ar_0" style="rounded=0;html=1;strokeColor=#1565C0;strokeWidth=2;endArrow=block;endFill=1;endSize=8;jumpStyle=arc;jumpSize=10;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="c183">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2490" y="1780" />
+              <mxPoint x="1820" y="1780" />
+              <mxPoint x="1820" y="420" />
+              <mxPoint x="2060" y="420" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="g3" edge="1" parent="1" source="ar_1" style="rounded=0;html=1;strokeColor=#1565C0;strokeWidth=2;endArrow=block;endFill=1;endSize=8;jumpStyle=arc;jumpSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="c119">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2650" y="1930" />
+              <mxPoint x="1360" y="1930" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

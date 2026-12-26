@@ -326,10 +326,9 @@ public class AdminController {
     private void saveCompanyPhones(long companyId, String phonesText) {
         db.run("delete from insurance_company_phone where company_id = ?", companyId);
         if (phonesText == null) return;
-        for (String raw : phonesText.split(",")) {
-            String phone = raw.trim();
-            if (!phone.isEmpty()) db.run("insert ignore into insurance_company_phone (company_id, phone) values (?, ?)", companyId, phone);
-        }
+        // no "insert ignore" here: it would cut a number that is too long without telling anyone
+        for (String phone : java.util.Arrays.stream(phonesText.split(",")).map(String::trim).distinct().toList())
+            if (!phone.isEmpty()) db.insert("insurance_company_phone", "company_id", companyId, "phone", phone);
     }
 
     @PostMapping("/companies")
@@ -364,12 +363,12 @@ public class AdminController {
         var list = db.q("""
             select pl.policy_id, pl.company_id, c.company_name, pl.patient_ssn, pt.patient_no,
               concat(p.first_name, ' ', p.last_name) patient, pl.policy_no, pl.coverage_percent,
-              pl.valid_from, pl.valid_to, (pl.valid_to > curdate()) active
+              pl.valid_from, pl.valid_to, (curdate() between pl.valid_from and pl.valid_to) active
             from insurance_policy pl
             join insurance_company c on c.company_id = pl.company_id
             join patient pt on pt.ssn = pl.patient_ssn
             join person p on p.ssn = pt.ssn
-            order by pl.valid_to > curdate() desc, c.company_name, p.last_name""");
+            order by active desc, c.company_name, p.last_name""");
         var companies = db.q("select company_id, company_name from insurance_company order by company_name");
         var patients = db.q("select pt.ssn, pt.patient_no, concat(p.first_name, ' ', p.last_name) name from patient pt join person p on p.ssn = pt.ssn order by p.first_name, p.last_name");
         return Map.of("list", list, "companies", companies, "patients", patients);

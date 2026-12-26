@@ -21,11 +21,11 @@ The database follows a patient from the first booking to the end of treatment.
 | Nurse | Every patient's record. Records vital signs |
 | Receptionist | Name, email and phone of patients, visit times and payments. Reserves rooms. No medical details |
 | Insurance officer | Prescriptions sent to their own company, and files the patient shares |
-| Administrator | Accounts, reports and the data in the tables. Cannot open patient files |
+| Administrator | Accounts, reports, stay reviews, medicines, insurance and the data in the tables. Cannot open patient files |
 
 ## Entities
 
-The database has **42 tables in total**: 36 in the core schema, 5 website additions, and 1 table added by `procedure_migration.sql` (`admission_admin_review`).
+The database has **42 tables**: 36 in the main schema and 6 that were added for the website (marked with *).
 
 ### People and accounts
 | Table | Primary key | What it stores |
@@ -57,6 +57,7 @@ The database has **42 tables in total**: 36 in the core schema, 5 website additi
 |---|---|---|
 | `treatment_relationship` | `treatment_id` | Which doctor treats which patient, from when, and weekly hours |
 | `admission` | `admission_id` | Hospital stays, with admission and discharge dates |
+| `admission_admin_review` * | `admission_id` | The administrator's review of a stay, at most one for each stay |
 | `vital_sign` | `vital_id` | Blood pressure, heart rate and temperature |
 | `prescription` | `prescription_id` | A prescription written within a treatment |
 | `prescription_item` | `item_id` | The medicines in a prescription, with dose and frequency |
@@ -137,7 +138,7 @@ erDiagram
 
 ## Rules the database enforces
 
-These rules hold even if someone changes the data directly in MySQL. The schema has 63 foreign keys, 49 `CHECK` constraints, 19 `UNIQUE` constraints and 59 triggers.
+These rules hold even if someone changes the data directly in MySQL. The schema has 66 foreign keys, 50 `CHECK` constraints, 19 `UNIQUE` constraints and 61 triggers.
 
 | Rule | How |
 |---|---|
@@ -158,7 +159,7 @@ These rules hold even if someone changes the data directly in MySQL. The schema 
 
 ## Procedures and views
 
-There are **18 distinct stored procedures** in the final schema: 17 core procedures, with existing routines updated by later scripts, plus `sp_upgrade_admission_approval` from the procedure migration. Ten core `sp_check_...` procedures hold rules that triggers call. The others do a complete task:
+There are 17 stored procedures. Ten of them (`sp_check_...`) hold the rules that the triggers call. The others do a complete task:
 
 | Procedure | What it does |
 |---|---|
@@ -198,11 +199,25 @@ Sign in at https://nabda-hospital.vercel.app/#/signin
 |---|---|
 | `internal_medicine_ERD.drawio` | Entity relationship diagram |
 | `internal_medicine_mapping.drawio` | Relational mapping |
-| `internal_medicine_schema_final.sql` | The original main schema, 36 tables |
-| `mysql_test_cases_final.sql` | 93 SQL assertions; latest verified integration run: 93 passed, 0 failed |
+| `internal_medicine_schema_final.sql` | The original main schema, 36 tables. History only: it cannot book a visit on MySQL 8 |
+| `mysql_test_cases_final.sql` | 116 automated tests of the database rules |
 | `MYSQL_SETUP_AND_TEST_GUIDE.md` | How to set up and test the main schema |
 | `backend/database/internal_medicine_schema_final.sql` | The main schema with corrections. **The system uses this one** |
-| `backend/database/website_additions.sql` | The 5 added tables, extra columns, views and rules |
+| `backend/database/website_additions.sql` | 5 added tables, extra columns, views and rules |
+| `backend/src/main/resources/db/procedure_migration.sql` | The table `admission_admin_review` and the newest procedures. Runs at every start |
+| `tests/` | Automated tests of every role, every workflow and the design |
+
+## Documentation
+
+| File | What it is |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | How the website, the backend and the database work together |
+| [docs/database-design.md](docs/database-design.md) | The design, the mapping rules and which SQL is the real one |
+| [docs/traceability-matrix.md](docs/traceability-matrix.md) | Every table, key and column in the ERD, the mapping and the SQL |
+| [docs/api-reference.md](docs/api-reference.md) | All 97 endpoints |
+| [docs/user-guide.md](docs/user-guide.md) | How each role uses the website |
+| [docs/testing.md](docs/testing.md) | The tests and how to run them |
+| [docs/decisions-and-known-issues.md](docs/decisions-and-known-issues.md) | Why things are the way they are, and what is still open |
 
 
 
@@ -276,7 +291,7 @@ Open http://localhost:5173. There is nothing to install.
 - `sp_check_appointment` (2 lines), `sp_check_reservation`, `sp_check_insurance_payment` and `sp_check_refund`: `FOR UPDATE` is removed. A trigger cannot lock the table it belongs to.
 - `sp_cancel_appointment`: it no longer adds the cancellation row itself, because the trigger on `appointment` already does.
 
-The current CI suite runs 93 SQL assertions against MySQL 8.0.46; the latest verified integration run passed all 93 (0 failed). Earlier 79-test counts refer to an older revision.
+With these changes, all 79 tests of the first `mysql_test_cases_final.sql` pass on MySQL 8.0.46. Without them, 44 fail. The file has 116 tests now, and all pass.
 
 `website_additions.sql` changes two of the team's rules:
 - Insurance can pay for a visit when it is booked. The team's rule needed an approved prescription first, which does not exist before the visit. Stays still need an approval.
