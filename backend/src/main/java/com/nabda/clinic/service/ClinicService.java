@@ -208,7 +208,7 @@ public class ClinicService {
         if ((company == null) != (number == null)) throw new Problem(409, "Enter both the insurance company and the policy number, or neither.");
         var current = policyOf(ssn);
         if (company == null) {
-            if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
+            endPolicies(ssn, null);
             return;
         }
         var registered = db.one("""
@@ -220,7 +220,21 @@ public class ClinicService {
         if (registered == null) throw new Problem(409, "This policy is not registered for this patient or is not currently valid. Ask the administrator to add or verify it.");
         if (current != null && ((Number) current.get("company_id")).intValue() == company && current.get("policy_no").equals(number)) return;
 
-        if (current != null) db.run("update insurance_policy set valid_to = curdate() where patient_ssn = ? and valid_from <= curdate() and valid_to > curdate()", ssn);
+        endPolicies(ssn, ((Number) registered.get("policy_id")).intValue());
+    }
+
+    /** Ends the patient's policies that are valid today, except the one to keep. valid_to is the last day of a policy, so yesterday means it is over now. */
+    private void endPolicies(String ssn, Integer keep) {
+        String stuck = "The old policy started or was used today, so it can be changed from tomorrow.";
+        try {
+            db.run("update insurance_policy set valid_to = greatest(valid_from, curdate() - interval 1 day) where patient_ssn = ? and not (policy_id <=> ?) and curdate() between valid_from and valid_to", ssn, keep);
+        } catch (org.springframework.dao.DataAccessException e) {
+            // trg_policy_bu keeps the days that an approval depends on
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("invalidate an existing approval")) throw new Problem(409, stuck);
+            throw e;
+        }
+        var now = policyOf(ssn);
+        if (!java.util.Objects.equals(now == null ? null : ((Number) now.get("policy_id")).intValue(), keep)) throw new Problem(409, stuck);
     }
 
     /** Today and the next ten days. */
@@ -249,7 +263,9 @@ public class ClinicService {
 
     public static List<String> halfHours(String from, String to) {
         var out = new ArrayList<String>();
-        for (var t = java.time.LocalTime.parse(from); !t.plusMinutes(30).isAfter(java.time.LocalTime.parse(to)) && out.size() < 48; t = t.plusMinutes(30)) out.add(t.toString());
+        // counted in minutes, because a LocalTime starts again at 00:00 after 23:30
+        int end = java.time.LocalTime.parse(to).toSecondOfDay() / 60;
+        for (int t = java.time.LocalTime.parse(from).toSecondOfDay() / 60; t + 30 <= end; t += 30) out.add(java.time.LocalTime.of(t / 60, t % 60).toString());
         return out;
     }
 

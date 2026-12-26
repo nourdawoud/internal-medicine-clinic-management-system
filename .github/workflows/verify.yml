@@ -2,10 +2,9 @@ name: Project verification
 
 on:
   push:
-    branches: ["main", "chore/full-project-verification", "integration/reconcile-main-2026-12-25", "fix/schema-test-alignment-2026-12-26", "fix/issue-5-completion"]
+    branches: ["main", "chore/full-project-verification", "fix/issue-5-completion"]
   pull_request:
-    branches: ["main", "integration/reconcile-main-2026-12-25"]
-  workflow_dispatch:
+    branches: ["main", "chore/full-project-verification"]
 
 jobs:
   backend-build:
@@ -20,7 +19,7 @@ jobs:
           cache: maven
       - name: Build Spring Boot application
         working-directory: backend
-        run: mvn --batch-mode --no-transfer-progress -DskipTests package
+        run: bash ./mvnw --batch-mode --no-transfer-progress -DskipTests package
 
   frontend-syntax:
     name: Frontend JavaScript syntax
@@ -66,6 +65,21 @@ jobs:
           mysql --show-warnings -h127.0.0.1 -uroot < backend/database/internal_medicine_schema_final.sql
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/database/website_additions.sql
           mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/src/main/resources/db/procedure_migration.sql
+          # The application reruns this migration at every startup; verify it is safe to repeat.
+          mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/src/main/resources/db/procedure_migration.sql
+          review_table="$(mysql -N -B -h127.0.0.1 -uroot im_clinic -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='admission_admin_review'")"
+          test "$review_table" -eq 1
+          current_policy_view="$(mysql -N -B -h127.0.0.1 -uroot im_clinic -e "SELECT COUNT(*) FROM information_schema.views WHERE table_schema=DATABASE() AND table_name='current_policy' AND view_definition LIKE '%valid_from%'")"
+          test "$current_policy_view" -eq 1
+      - name: Upgrade a database from before hospital stays had an insurance decision
+        env:
+          MYSQL_PWD: root
+        run: |
+          set -euo pipefail
+          mysql -h127.0.0.1 -uroot im_clinic -e "DROP TRIGGER adm_officer_company_insert; DROP TRIGGER adm_officer_company_update; ALTER TABLE admission_approval DROP FOREIGN KEY fk_adm_appr_decided_by, DROP COLUMN decided_by, DROP COLUMN approval_note; DROP TABLE admission_admin_review"
+          mysql --show-warnings -h127.0.0.1 -uroot im_clinic < backend/src/main/resources/db/procedure_migration.sql
+          upgraded="$(mysql -N -B -h127.0.0.1 -uroot im_clinic -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='admission_approval' AND column_name IN ('decided_by','approval_note')")"
+          test "$upgraded" -eq 2
       - name: Run the team's SQL test cases
         env:
           MYSQL_PWD: root
@@ -77,3 +91,59 @@ jobs:
           IFS='|' read -r total passed failed <<< "$result"
           test "$total" -gt 0
           test "$failed" -eq 0
+
+  design:
+    name: ERD, mapping and SQL agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compare the diagrams, the SQL files and the traceability matrix
+        run: node --test tests/design.test.mjs
+
+  api-tests:
+    name: API tests for every role and workflow
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      MYSQLHOST: 127.0.0.1
+      MYSQLPASSWORD: root
+      MYSQLDATABASE: im_clinic_test
+      ADMIN_PASSWORD: ci-admin-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the backend
+        working-directory: backend
+        run: bash ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+      - name: Start the backend on a clean database
+        run: |
+          java -jar backend/target/clinic.jar > backend.log 2>&1 &
+          for i in $(seq 1 90); do curl -fs http://localhost:8080/api/health && exit 0; sleep 2; done
+          cat backend.log
+          exit 1
+      - name: Run the tests
+        run: node --test --test-reporter=spec tests/access.test.mjs tests/workflows.test.mjs
+      - name: Show the backend log
+        if: failure()
+        run: cat backend.log

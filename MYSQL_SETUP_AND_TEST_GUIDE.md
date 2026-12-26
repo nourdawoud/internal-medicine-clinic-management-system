@@ -5,7 +5,8 @@
 - `backend/database/internal_medicine_schema_final.sql`: creates the base `im_clinic` database objects.
 - `backend/database/website_additions.sql`: applies the website/database additions, including doctor availability, insurance officers, file content, location phones, and immutable record-access auditing.
 - `mysql_test_cases_final.sql`: inserts test fixtures and runs automated checks against the combined schema.
-- The ERD and relational mapping files are unchanged by this SQL-only maintenance update.
+- `backend/src/main/resources/db/procedure_migration.sql`: adds `admission_admin_review` and refreshes one view and two procedures. It can be repeated safely.
+- `internal_medicine_schema_final.sql` in the main folder is the first submitted version and is kept as history. Do not use it: it cannot book a visit on MySQL 8 (error 1442).
 
 ## Requirements
 
@@ -16,19 +17,20 @@
 ## First-time setup
 
 1. Open MySQL Workbench and connect to your local MySQL Server.
-2. Open `internal_medicine_schema_final.sql` using **File → Open SQL Script**.
+2. Open `backend/database/internal_medicine_schema_final.sql` using **File → Open SQL Script**.
 3. Execute the complete script with the lightning-bolt button.
 4. Confirm the Action Output panel contains no errors.
 5. Run `SHOW DATABASES;` and confirm `im_clinic` exists.
-6. Run `USE im_clinic; SHOW TABLES;` and confirm the tables were created.
-7. Open `mysql_test_cases_final.sql` and execute the complete script.
-8. Review the final two result grids. The automated suite is expected to report `failed = 0` and every test row as `PASS`.
+6. Run `USE im_clinic;`, then open and execute `backend/database/website_additions.sql` and `backend/src/main/resources/db/procedure_migration.sql`, in this order.
+7. Run `SHOW TABLES;` and confirm that there are 42 tables and the 4 views.
+8. Open `mysql_test_cases_final.sql` and execute the complete script.
+9. Review the final two result grids. The automated suite is expected to report `failed = 0` and every test row as `PASS`.
 
 ## Important execution notes
 
 - Run the schema on a fresh database. The script intentionally creates `im_clinic` and does not drop an existing database.
 - The test script leaves its fixtures and test results in the database. Do not run it repeatedly on the same database unless the test data has been reset.
-- Appointment fixtures require `doctor_availability` rows. The suite seeds Thursday and Saturday availability explicitly because MySQL `DAYOFWEEK()` uses 1=Sunday through 7=Saturday.
+- Appointment fixtures require `doctor_availability` rows. The suite adds Thursday hours for its own doctors because MySQL `DAYOFWEEK()` uses 1=Sunday through 7=Saturday.
 - The test helper cleans up its prepared statement after both successful and failed dynamic SQL statements so one expected failure does not contaminate the following test.
 - To start over, first ensure that `im_clinic` contains no data you need. Then, from a separate Workbench query tab, run `DROP DATABASE im_clinic;` and execute the schema script again, followed by the test script.
 - Do not drop the database just to clear a test failure; preserve the Action Output error and test result rows so the failure can be diagnosed.
@@ -54,7 +56,7 @@ Run this after the automated test script has completed successfully.
    WHERE c.receipt_no = 'RC-1';
    ```
 
-2. Record the returned `payment_id`. The fixture payment amount is 100.
+2. Record the returned `payment_id`. The fixture payment amount is 100. The test script already refunded it, so first free the amount again: `UPDATE refund SET refund_status = 'rejected' WHERE payment_id = <PAYMENT_ID>;`
 3. Open two independent Workbench connections (Session A and Session B) to the same MySQL server.
 4. In Session A, substitute the returned ID and execute:
 
@@ -103,7 +105,7 @@ This optional check can be run on a fresh test database after the fixtures are p
    USE im_clinic;
    START TRANSACTION;
    INSERT INTO appointment (patient_ssn, doctor_ssn, location_id, start_time, end_time)
-   VALUES ('T-P1', 'T-D2', 901, '2027-05-01 10:00', '2027-05-01 10:30');
+   VALUES ('99999999999901', '99999999999904', 901, '2027-04-01 16:00', '2027-04-01 16:30');
    ```
 
 2. While Session A remains open, in Session B execute:
@@ -111,7 +113,7 @@ This optional check can be run on a fresh test database after the fixtures are p
    ```sql
    USE im_clinic;
    INSERT INTO appointment (patient_ssn, doctor_ssn, location_id, start_time, end_time)
-   VALUES ('T-P2', 'T-D2', 901, '2027-05-01 10:15', '2027-05-01 10:45');
+   VALUES ('99999999999902', '99999999999904', 901, '2027-04-01 16:15', '2027-04-01 16:45');
    ```
 
    Session B should wait for the relevant lock.
