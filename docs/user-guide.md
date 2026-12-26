@@ -25,7 +25,7 @@ You are now a patient and have a patient number, such as P-1013.
 | Pay for a visit | **Visits** | **Pay** |
 | See what the doctor found | **Visits**, under Past | |
 | See medicines and the insurance decision | **Prescriptions** | |
-| Add a test result or scan | **Files** | **Add a file** (PDF, JPG or PNG, up to 10 MB) |
+| Open a test result or scan | **Files** | The name of the file. Only nurses and administrators add or remove files |
 | Let my insurance company see a file | **Files** | **Share with insurer** |
 | See who opened my record | **Files**, under Who opened your record | |
 | Change my phone, password or insurance | **Profile** | |
@@ -55,6 +55,8 @@ You are now a patient and have a patient number, such as P-1013.
 
 Impossible values are refused, for example 98.6, which is Fahrenheit.
 
+To add a test result or scan, open the patient's record and press **Add a file** (PDF, JPG or PNG, up to 10 MB). **Remove** deletes a file.
+
 ## Receptionist
 
 | I want to | Page | What to press |
@@ -68,7 +70,7 @@ Impossible values are refused, for example 98.6, which is Fahrenheit.
 | Decide a cash refund | **Refunds** | **Approve refund** or **Reject** |
 | Answer a visitor | **Messages** | Send an email, then press **Mark as answered** |
 
-You do not see medical details or the name of the insurance company.
+**Patients** shows names, contact details and emergency contacts. You do not see medical details or the name of the insurance company.
 
 ## Insurance officer
 
@@ -84,10 +86,9 @@ You do not see medical details or the name of the insurance company.
 | Review a hospital stay | **Stay reviews** | **Approve**, or **Reject** with a reason. A review is final and does not replace the insurer's decision |
 | Add or change a medicine | **Medicines** | **Add medicine** or **Edit**. A medicine that was prescribed cannot be deleted |
 | Add an insurance company or a policy | **Insurance** | **Add company** or **Add policy**. The person must already be a patient |
+| Add or remove a patient's file | **Patient files** | **Add a file** or **Remove**. You cannot open the files |
 | Read a report | **Reports** | Choose the report and the dates. **Download CSV** opens in Excel |
-| See the tables and how they connect | **Data map** | Choose a table |
 | Correct a row | **Database** | Choose the table, then **Edit** |
-| Show that the rules work | **Rule checks** | **Run all checks**. Everything is undone afterwards |
 | Add an employee | **Accounts** | **Add an employee** |
 | Stop someone from signing in | **Accounts** | **Switch off** |
 

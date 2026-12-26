@@ -40,11 +40,10 @@ public class FileController {
                 where x.patient_ssn = ? order by x.accessed_at desc, x.access_id desc limit 50""", user.ssn()));
     }
 
-    /** Patients add files to their own record. Doctors and nurses add them for a patient in their care. */
-    @Allow({"patient", "doctor", "nurse"}) @PostMapping("/files")
+    /** Only nurses and administrators add files. Patients and doctors can open them, but not change them. */
+    @Allow({"nurse", "admin"}) @PostMapping("/files")
     public void add(@RequestAttribute User user, @RequestParam MultipartFile file, @RequestParam String kind, @RequestParam(required = false) String patient) throws IOException {
-        String ssn = user.role().equals("patient") ? user.ssn() : clinic.patientSsn(patient == null ? "" : patient);
-        clinic.mustOpen(user, ssn);
+        String ssn = clinic.patientSsn(patient == null ? "" : patient);
         if (!List.of("Lab result", "Scan", "Letter").contains(kind)) throw new Problem("Choose a valid kind.");
         byte[] data = file.getBytes();
         String type = typeOf(data);
@@ -101,12 +100,22 @@ public class FileController {
         db.run("update uploaded_file set shared_with_insurer = ? where file_id = ?", on ? 1 : 0, id);
     }
 
-    /** People can remove only the files they added themselves. */
-    @Allow({"patient", "doctor", "nurse"}) @PostMapping("/files/{id}/remove")
-    public void remove(@RequestAttribute User user, @PathVariable int id) {
-        var f = db.must("This file was not found.", "select patient_ssn from uploaded_file where file_id = ? and uploaded_by = ?", id, user.id());
-        clinic.mustOpen(user, (String) f.get("patient_ssn"));
-        db.run("delete from uploaded_file where file_id = ?", id);
+    /** Nurses and administrators can remove any file, whoever added it. */
+    @Allow({"nurse", "admin"}) @PostMapping("/files/{id}/remove")
+    public void remove(@PathVariable int id) {
+        if (db.run("delete from uploaded_file where file_id = ?", id) == 0) throw new Problem(404, "This file was not found.");
+    }
+
+    /** The administrator manages the files but cannot open them, so only the details are sent. */
+    @Allow("admin") @GetMapping("/files")
+    public Map<String, Object> all() {
+        return Map.of("files", db.q("""
+                select f.file_id, f.file_type, f.original_name, f.size_bytes, f.uploaded_at, pt.patient_no,
+                  concat(p.first_name, ' ', p.last_name) patient, concat(b.first_name, ' ', b.last_name) added_by
+                from uploaded_file f join patient pt on pt.ssn = f.patient_ssn join person p on p.ssn = pt.ssn
+                join user_account u on u.user_id = f.uploaded_by join person b on b.ssn = u.ssn
+                order by f.uploaded_at desc, f.file_id desc"""),
+            "patients", db.q("select pt.patient_no, concat(p.first_name, ' ', p.last_name) name from patient pt join person p on p.ssn = pt.ssn order by p.first_name, p.last_name"));
     }
 
     @Allow("officer") @GetMapping("/insurer/files")

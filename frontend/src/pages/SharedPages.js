@@ -17,7 +17,7 @@ Object.assign(PAGES, {
   async patients(u) {
     if (u.role === 'receptionist') {
       const all = await api('/people/options'), known = all.filter(x => !x.is_new), fresh = all.filter(x => x.is_new);
-      const people = (caption, rows, label, none) => table(caption, [['Name', r => esc(r.name)], ['Email', r => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '–'], ['Phone', r => esc(r.phones || '–')], ['', r => btn(label, 'book', { patient: r.ref })]], rows, none);
+      const people = (caption, rows, label, none) => table(caption, [['Name', r => esc(r.name)], ['Email', r => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '–'], ['Phone', r => esc(r.phones || '–')], ['Emergency contact', r => esc(r.emergency_contact || '–')], ['', r => btn(label, 'book', { patient: r.ref })]], rows, none);
       return head('Patients', plural(known.length, 'patient'), btn('Create an account', 'newPatient', {}, 'primary')) + (fresh.length ? panel('Signed up, no visit yet', people('New people', fresh, 'Book first visit')) : '') + panel('All patients', `${findPeople}<div id="people">${people('Patients', known, 'Book visit', 'No patients yet.')}</div>`);
     }
     const p = await api('/doctor/patients'), open = p.filter(r => !r.end_date), hours = open.reduce((s, r) => s + r.weekly_hours, 0);

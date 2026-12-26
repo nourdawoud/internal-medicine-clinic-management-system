@@ -6,7 +6,7 @@ const NAV = {
   nurse: [['home', 'Dashboard', 'chart'], ['ward', 'Admitted patients', 'bed'], ['allpatients', 'All patients', 'users'], ['rooms', 'Rooms', 'door'], ['profile', 'Profile', 'user']],
   receptionist: [['home', 'Dashboard', 'chart'], ['desk', 'Front desk', 'calendar'], ['patients', 'Patients', 'users'], ['refunds', 'Refunds', 'card'], ['rooms', 'Rooms', 'door'], ['messages', 'Messages', 'mail'], ['profile', 'Profile', 'user']],
   officer: [['home', 'Dashboard', 'chart'], ['approvals', 'Approvals', 'shield'], ['members', 'Members', 'users'], ['shared', 'Shared files', 'file'], ['profile', 'Profile', 'user']],
-  admin: [['dashboard', 'Dashboard', 'chart'], ['stays', 'Stay reviews', 'bed'], ['reports', 'Reports', 'file'], ['medicines', 'Medicines', 'pill'], ['insurance', 'Insurance', 'shield'], ['map', 'Data map', 'map'], ['tables', 'Database', 'table'], ['tests', 'Rule checks', 'check'], ['people', 'Accounts', 'users'], ['messages', 'Messages', 'mail'], ['profile', 'Profile', 'user']]
+  admin: [['dashboard', 'Dashboard', 'chart'], ['stays', 'Stay reviews', 'bed'], ['reports', 'Reports', 'file'], ['medicines', 'Medicines', 'pill'], ['insurance', 'Insurance', 'shield'], ['patientfiles', 'Patient files', 'file'], ['tables', 'Database', 'table'], ['people', 'Accounts', 'users'], ['messages', 'Messages', 'mail'], ['profile', 'Profile', 'user']]
 };
 const HIDDEN = { doctor: ['chart'], nurse: ['chart'] };
 
@@ -61,7 +61,6 @@ async function render() {
     $('#main').innerHTML = (twin ? '<div class="twin-hit" aria-hidden="true"></div>' : '') + html;
     document.title = `${$('h1')?.textContent || 'Account'} | ${SITE}`;
     if (!moved) { if (x !== undefined && $('.tl-wrap')) $('.tl-wrap').scrollLeft = x; if (ms && $('.map-c')) $('.map-c').scrollTo(...ms); }
-    if (page === 'map') showNode();
   }
   if (moved) { scrollTo(0, 0); if (lastRoute) $('#main')?.focus({ preventScroll: true }); }
   lastRoute = h;
@@ -101,11 +100,6 @@ document.addEventListener('submit', e => {
   if (f.id === 'new-pass') go(async d => { await api('/profile/password', d); return 'Password changed. Other devices are signed out.'; });
   if (f.id === 'add-phone') go(async d => { await api('/profile/phones', d); return 'Number added.'; });
   if (f.id === 'find') go(d => { S.find = d.v ? { t: S.tbl, v: d.v } : null; S.pg = 0; });
-  if (f.id === 'console') go(async d => {
-    S.sql = d.sql; $('#console-out').innerHTML = '';
-    const rows = await api('/admin/query', { sql: d.sql });
-    $('#console-out').innerHTML = `<p class="muted">${rows.length > 200 ? 'First 200 rows' : plural(rows.length, 'row')}</p>` + grid(rows.slice(0, 200), 'Query result');
-  }, () => { });
 });
 $('#dlg').addEventListener('close', () => { $('#dlg').oninput = null; });
 addEventListener('hashchange', render);

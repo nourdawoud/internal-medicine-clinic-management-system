@@ -36,8 +36,8 @@ const RULES = [
   ['GET /approvals', 'officer'], ['POST /approvals/{id}/decide', 'officer'], ['GET /admission-approvals', 'officer'], ['POST /admission-approvals/{id}/decide', 'officer'],
   ['GET /members', 'officer'], ['GET /insurer/files', 'officer'],
   // files and dashboards
-  ['GET /patient/files', 'patient'], ['POST /files', 'patient doctor nurse'], ['GET /files/{id}', 'patient doctor nurse officer'],
-  ['POST /files/{id}/share', 'patient'], ['POST /files/{id}/remove', 'patient doctor nurse'], ['GET /dashboard', 'doctor nurse receptionist officer'],
+  ['GET /patient/files', 'patient'], ['GET /files', 'admin'], ['POST /files', 'nurse admin'], ['GET /files/{id}', 'patient doctor nurse officer'],
+  ['POST /files/{id}/share', 'patient'], ['POST /files/{id}/remove', 'nurse admin'], ['GET /dashboard', 'doctor nurse receptionist officer'],
   // administrator
   ...['GET /dashboard', 'GET /reports', 'GET /reports/{n}', 'POST /query', 'GET /schema', 'GET /tables/{t}', 'POST /tables/{t}/form', 'POST /tables/{t}/save', 'POST /tables/{t}/delete',
     'GET /stays/reviews', 'POST /stays/{id}/review', 'GET /medicines', 'POST /medicines', 'POST /medicines/{id}', 'POST /medicines/{id}/delete',
@@ -71,7 +71,7 @@ test('each test account has the role it should have', async () => {
 for (const [route, allowed] of RULES) {
   const [method, path] = route.split(' ');
   test(`${route} is for ${allowed}`, async () => {
-    const call = c => c.send(method, url(path), path === '/files' ? { form: new FormData() } : method === 'POST' ? { body: {} } : {});
+    const call = c => c.send(method, url(path), route === 'POST /files' ? { form: new FormData() } : method === 'POST' ? { body: {} } : {});
     if (allowed === OPEN) {
       const r = await call(new Client());
       assert.notEqual(r.error, NO_SESSION);

@@ -63,9 +63,9 @@ Object.assign(A, {
   },
   async answer(d) { await api(`/messages/${d.id}/answered`, {}); toast('Message marked as answered.'); await render(); },
   addFile(d) {
-    openDialog(d.no ? `Add a file for ${d.name}` : 'Add a file', field('file', 'File', { type: 'file', attrs: 'accept=".pdf,.jpg,.jpeg,.png"', hint: 'PDF, JPG or PNG, up to 10 MB.' }) + field('kind', 'Kind', { options: ['Lab result', 'Scan', 'Letter'] }), 'Save file', async f => {
+    openDialog(d.no ? `Add a file for ${d.name}` : 'Add a file', (d.no ? '' : field('patient', 'Patient', { options: S.filePatients.map(p => [p.patient_no, `${p.name}, ${p.patient_no}`]), blank: 'Choose' })) + field('file', 'File', { type: 'file', attrs: 'accept=".pdf,.jpg,.jpeg,.png"', hint: 'PDF, JPG or PNG, up to 10 MB.' }) + field('kind', 'Kind', { options: ['Lab result', 'Scan', 'Letter'] }), 'Save file', async f => {
       if (f.file.size > 10485760) throw Error('This file is larger than 10 MB.');
-      const b = new FormData(); b.append('kind', f.kind); if (d.no) b.append('patient', d.no); b.append('file', f.file);
+      const b = new FormData(); b.append('kind', f.kind); b.append('patient', d.no || f.patient); b.append('file', f.file);
       await api('/files', b); return 'File saved.';
     });
   },

@@ -112,12 +112,12 @@ public class Setup implements ApplicationRunner {
     /** Real documents for the first patient. */
     private void sampleFiles() {
         String ssn = "00000000000401";
-        Object amal = userId(ssn), hana = userId("00000000000101"), nurse = userId("00000000000201");
-        if (amal == null || hana == null || nurse == null) return;
-        long blood = file(ssn, amal, "Lab result", "blood-test.pdf", "application/pdf", -12, 1);
-        long scan = file(ssn, amal, "Scan", "chest-xray.jpg", "image/jpeg", -11, 0);
-        long letter = file(ssn, hana, "Letter", "discharge-letter.pdf", "application/pdf", -10, 0);
-        Object[][] seen = {{hana, letter, "added file", -10, "15:00"}, {hana, null, "opened record", -9, "09:05"}, {hana, blood, "opened file", -9, "09:07"}, {hana, scan, "opened file", -9, "09:09"}, {nurse, null, "opened record", -6, "10:15"}};
+        Object hana = userId("00000000000101"), nurse = userId("00000000000201");
+        if (hana == null || nurse == null) return;
+        long blood = file(ssn, nurse, "Lab result", "blood-test.pdf", "application/pdf", -12, 1);
+        long scan = file(ssn, nurse, "Scan", "chest-xray.jpg", "image/jpeg", -11, 0);
+        long letter = file(ssn, nurse, "Letter", "discharge-letter.pdf", "application/pdf", -10, 0);
+        Object[][] seen = {{nurse, blood, "added file", -12, "15:00"}, {nurse, scan, "added file", -11, "15:00"}, {nurse, letter, "added file", -10, "15:00"}, {hana, null, "opened record", -9, "09:05"}, {hana, blood, "opened file", -9, "09:07"}, {hana, scan, "opened file", -9, "09:09"}, {nurse, null, "opened record", -6, "10:15"}};
         for (var x : seen) db.insert("record_access", "user_id", x[0], "patient_ssn", ssn, "file_id", x[1], "action", x[2], "accessed_at", day((int) x[3]) + " " + x[4]);
     }
 

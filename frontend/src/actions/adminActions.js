@@ -1,11 +1,4 @@
 /* Actions for the administrator. */
-/* Scroll the map just enough to show the selected entity. */
-function showNode() {
-  const c = $('.map-c'); if (!c) return; const [, x, y] = NODES[S.node];
-  if (x < c.scrollLeft || x + 180 > c.scrollLeft + c.clientWidth) c.scrollLeft = x - c.clientWidth / 2 + 82;
-  if (y < c.scrollTop || y + 70 > c.scrollTop + c.clientHeight) c.scrollTop = y - c.clientHeight / 2 + 25;
-}
-
 Object.assign(A, {
   /* admin */
   stayReview(d) {
@@ -17,8 +10,6 @@ Object.assign(A, {
   },
   async report(d) { S.rep = +d.v; await render(); $('.rep-list [aria-pressed=true]')?.focus(); },
   csv() { const t = S.reports[S.rep].title, r = S.rows; if (!r.length) return toast('There are no rows to download.'); const cell = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""')}"`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [Object.keys(r[0]), ...r.map(Object.values)].map(x => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = t.toLowerCase().replace(/ /g, '-') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
-  async node(d) { S.node = d.v; await render(); $('.node.sel')?.focus({ preventScroll: true }); },
-  seeMap(d) { S.node = d.v; },
   follow(d) { S.find = { t: d.t, col: d.col, v: d.v }; S.pg = 0; if (location.hash === `#/app/tables/${d.t}`) return render(); location.hash = `#/app/tables/${d.t}`; },
   clearFind() { S.find = null; S.pg = 0; return render(); }, page(d) { S.pg = (S.pg || 0) + +d.v; return render(); },
   async rowEdit(d) {
@@ -33,7 +24,6 @@ Object.assign(A, {
     }).join('')}</div>`, key ? 'Save changes' : 'Add row', async f => { await api(`/admin/tables/${d.t}/save`, { key, values: f }); return key ? 'Row saved.' : 'Row added.'; });
   },
   rowDel(d) { confirmDialog(`Delete this ${nice(d.t)} row?`, 'Rows that belong to it may be deleted too. If other records depend on it, the database will refuse. This cannot be undone.', 'Delete row', async () => { await api(`/admin/tables/${d.t}/delete`, { key: JSON.parse(d.key) }); return 'Row deleted.'; }); },
-  async runChecks(d, el) { if (el) el.disabled = true; try { S.checks = await api('/admin/checks', {}); } finally { if (el) el.disabled = false; } await render(); },
   async addEmployee() {
     DATA ||= await api('/home');
     const job = { doctor: () => field('specialty', 'Specialty', { options: Object.values(ORGANS).map(o => o[1]) }) + field('degree', 'Degree'), nurse: () => place() + field('license_no', 'License number') + field('shift', 'Shift', { options: ['day', 'evening', 'night'] }), receptionist: () => place() + field('desk_no', 'Desk number'), officer: () => field('company_id', 'Insurance company', { options: DATA.companies.map(c => [c.company_id, c.company_name]) }) };

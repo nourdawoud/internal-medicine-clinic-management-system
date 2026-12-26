@@ -295,7 +295,9 @@ public class VisitController {
 
     private static final String PEOPLE = """
         select coalesce(pt.patient_no, concat('U-', u.user_id)) ref, concat(p.first_name, ' ', p.last_name) name, p.email,
-          (select group_concat(f.phone separator ', ') from person_phone f where f.ssn = p.ssn) phones, pt.ssn is null is_new, u.created_at
+          (select group_concat(f.phone separator ', ') from person_phone f where f.ssn = p.ssn) phones,
+          (select group_concat(concat(e.contact_name, ' (', e.relationship, '), ', e.contact_phone) order by e.contact_phone separator '; ') from patient_emergency_contact e where e.patient_ssn = p.ssn) emergency_contact,
+          pt.ssn is null is_new, u.created_at
         from user_account u join person p on p.ssn = u.ssn join person_role r on r.ssn = u.ssn left join patient pt on pt.ssn = u.ssn""";
 
     /** Everyone the front desk can book for: patients, and users who have not booked yet. */

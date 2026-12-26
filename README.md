@@ -18,10 +18,10 @@ The database follows a patient from the first booking to the end of treatment.
 |---|---|
 | Patient | Their own visits, prescriptions, payments and files |
 | Doctor | The records of their own patients. Diagnoses, prescribes and admits |
-| Nurse | Every patient's record. Records vital signs |
-| Receptionist | Name, email and phone of patients, visit times and payments. Reserves rooms. No medical details |
+| Nurse | Every patient's record. Records vital signs, adds and removes files |
+| Receptionist | Name, email, phone and emergency contact of patients, visit times and payments. Reserves rooms. No medical details |
 | Insurance officer | Prescriptions sent to their own company, and files the patient shares |
-| Administrator | Accounts, reports, stay reviews, medicines, insurance and the data in the tables. Cannot open patient files |
+| Administrator | Accounts, reports, stay reviews, medicines, insurance and the data in the tables. Adds and removes patient files, but cannot open them |
 
 ## Entities
 
@@ -315,12 +315,12 @@ Signing up creates a person and a user account. The first booking also creates t
 
 | Person | Record and files |
 |---|---|
-| Patient | Their own, and the list of who opened them |
+| Patient | Their own, and the list of who opened them. Cannot add or remove files |
 | Doctor | Patients they treat or have a visit with |
-| Nurse | Every patient |
+| Nurse | Every patient. Adds and removes files |
 | Insurance officer | Prescriptions sent to their company, and files the patient shares |
-| Receptionist | Name, email and phone number, plus visit times and payments. No medical details, no insurer and no files |
-| Administrator | Sees that a file exists, but cannot open it |
+| Receptionist | Name, email, phone number and emergency contact, plus visit times and payments. No medical details, no insurer and no files |
+| Administrator | Adds and removes files, but cannot open them |
 
 Files (PDF, JPG, PNG, up to 10 MB) are stored in the `file_content` table. Each time someone else opens a record or file, a row is added to `record_access`, which cannot be changed.
 

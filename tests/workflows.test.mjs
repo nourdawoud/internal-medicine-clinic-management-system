@@ -119,17 +119,32 @@ describe('registration, profiles and records', () => {
 
   test('files keep their contents, and only real PDF, JPG and PNG files are accepted', async () => {
     const a = await patient('Files'), b = await patient('Stranger');
-    const send = (who, text, name = 'test.pdf', kind = 'Lab result') => { const f = new FormData(); f.set('file', new Blob([text]), name); f.set('kind', kind); return who.send('POST', '/files', { form: f }); };
-    assert.equal((await send(a, '%PDF-1.4 hello')).status, 200);
-    assert.equal((await send(a, 'just text')).status, 400);
-    assert.equal((await send(a, '%PDF-1.4', 'x.pdf', 'Unknown kind')).status, 400);
+    const send = (who, text, name = 'test.pdf', kind = 'Lab result') => { const f = new FormData(); f.set('file', new Blob([text]), name); f.set('kind', kind); f.set('patient', a.number); return who.send('POST', '/files', { form: f }); };
+    for (const c of [a, b, doctor, desk, officer]) assert.equal((await send(c, '%PDF-1.4 hello')).status, 403, c.name);
+    assert.equal((await send(nurse, '%PDF-1.4 hello')).status, 200);
+    assert.equal((await send(nurse, 'just text')).status, 400);
+    assert.equal((await send(nurse, '%PDF-1.4', 'x.pdf', 'Unknown kind')).status, 400);
     const { file_id } = (await a.get('/patient/files')).files[0];
     assert.equal((await a.send('GET', `/files/${file_id}`)).data, '%PDF-1.4 hello');
     assert.equal((await doctor.send('GET', `/files/${file_id}`)).status, 200);
     for (const c of [b, otherDoctor, officer]) assert.equal((await c.send('GET', `/files/${file_id}`)).status, 404, c.name);
-    await b.refused(404, `/files/${file_id}/remove`);
-    await a.post(`/files/${file_id}/remove`);
+    assert.equal((await boss.send('GET', `/files/${file_id}`)).status, 403);
+    for (const c of [a, b, doctor]) await c.refused(403, `/files/${file_id}/remove`);
+    await nurse.post(`/files/${file_id}/remove`);
     assert.equal(await count('uploaded_file', `file_id = ${file_id}`), 0);
+    assert.equal((await send(boss, '%PDF-1.4 admin')).status, 200);
+    const mine = (await boss.get('/files')).files.find(x => x.patient_no === a.number);
+    await boss.post(`/files/${mine.file_id}/remove`);
+    await boss.refused(404, `/files/${mine.file_id}/remove`);
+  });
+
+  test('receptionists see names, contact details and emergency contacts, and nothing medical', async () => {
+    const a = await patient('Contact');
+    await a.post('/profile', { first_name: 'Contact', last_name: 'Person', medical_history: 'Asthma', emergency_name: 'Mona', emergency_phone: '01066666666', emergency_relation: 'Sister' });
+    const seen = (await desk.get('/people/options')).find(x => x.ref === a.number);
+    assert.equal(seen.emergency_contact, 'Mona (Sister), 01066666666');
+    assert.deepEqual(Object.keys(seen).sort(), ['created_at', 'email', 'emergency_contact', 'is_new', 'name', 'phones', 'ref']);
+    assert.equal((await desk.send('GET', `/charts/${a.number}`)).status, 403);
   });
 });
 
@@ -319,8 +334,8 @@ describe('insurance policies and officers', () => {
   test('officers open only files that the patient shares with their company', async () => {
     const a = await patient('Share');
     await addPolicy(a);
-    const f = new FormData(); f.set('file', new Blob(['%PDF-1.4 share']), 'share.pdf'); f.set('kind', 'Letter');
-    await a.send('POST', '/files', { form: f });
+    const f = new FormData(); f.set('file', new Blob(['%PDF-1.4 share']), 'share.pdf'); f.set('kind', 'Letter'); f.set('patient', a.number);
+    assert.equal((await nurse.send('POST', '/files', { form: f })).status, 200);
     const { file_id } = (await a.get('/patient/files')).files[0], open = c => c.send('GET', `/files/${file_id}`).then(r => r.status);
     assert.equal(await open(officer), 404);
     await a.post(`/files/${file_id}/share`, { shared: 'yes' });
