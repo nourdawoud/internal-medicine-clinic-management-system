@@ -3,7 +3,7 @@
 | Suite | File | What it checks | Needs |
 |---|---|---|---|
 | SQL rules | `mysql_test_cases_final.sql` | 116 cases that write directly to MySQL | A clean MySQL 8 |
-| Roles | `tests/access.test.mjs` | All 97 endpoints as a visitor and as each of the 7 roles, plus cookies and the query box | A running backend |
+| Roles | `tests/access.test.mjs` | All 98 endpoints as a visitor and as each of the 7 roles, plus cookies and the query box | A running backend |
 | Workflows | `tests/workflows.test.mjs` | The daily work, wrong input, rollback, requests at the same moment, and the state of the database at the end | A running backend |
 | Design | `tests/design.test.mjs` | The ERD, the mapping, the SQL and the traceability matrix agree | Nothing |
 

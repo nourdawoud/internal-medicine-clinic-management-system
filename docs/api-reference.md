@@ -90,7 +90,7 @@ A list of at most 20: `medicine` (its number), `dose`, `unit`, `times_per_day` (
 
 | Endpoint | Who | Input | What it does |
 |---|---|---|---|
-| `GET /patients` | Receptionist | – | Patients with email and phones |
+| `GET /patients` | Receptionist | – | Patients with email, phones and emergency contact |
 | `POST /patients` | Receptionist | The same as `/auth/register` | Creates an account for someone. Returns `ref` |
 | `GET /people/options` | Receptionist | – | Everyone who can be booked. `ref` is used as `patient` |
 | `GET /messages` | Receptionist, administrator | – | Messages from visitors |
@@ -144,10 +144,11 @@ A list of at most 20: `medicine` (its number), `dose`, `unit`, `times_per_day` (
 | Endpoint | Who | Input | What it does |
 |---|---|---|---|
 | `GET /patient/files` | Patient | – | Own files, and who opened the record |
-| `POST /files` | Patient, doctor, nurse | Form data: `file` `kind` (`Lab result`, `Scan` or `Letter`) `patient`? | Adds a PDF, JPG or PNG up to 10 MB |
+| `GET /files` | Administrator | – | Details of all files, without their contents, and the choices for the form |
+| `POST /files` | Nurse, administrator | Form data: `file` `kind` (`Lab result`, `Scan` or `Letter`) `patient` | Adds a PDF, JPG or PNG up to 10 MB |
 | `GET /files/{id}` | Patient, doctor, nurse, officer | – | The file. An officer needs a shared file |
 | `POST /files/{id}/share` | Patient | `shared`: `yes` or `no` | Shares a file with the insurer |
-| `POST /files/{id}/remove` | Patient, doctor, nurse | – | Removes a file that the same person added |
+| `POST /files/{id}/remove` | Nurse, administrator | – | Removes a file |
 | `GET /dashboard` | Doctor, nurse, receptionist, officer | – | First page of the employee |
 
 ## Administrator

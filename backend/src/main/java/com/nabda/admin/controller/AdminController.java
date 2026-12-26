@@ -177,7 +177,7 @@ public class AdminController {
     }
 
     private static void mayChange(String table) {
-        if (table.equals("file_content")) throw new Problem(403, "Files are added by patients, doctors and nurses. They cannot be opened or changed here.");
+        if (table.equals("file_content")) throw new Problem(403, "Add or remove files on the page Patient files. They cannot be opened here.");
         if (table.equals("record_access")) throw new Problem(403, "The access history cannot be changed.");
     }
 

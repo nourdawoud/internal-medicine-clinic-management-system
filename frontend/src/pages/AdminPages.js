@@ -1,4 +1,4 @@
-/* Pages for the administrator: dashboard, reports, database, medicines, insurance and accounts. */
+/* Pages for the administrator: dashboard, reports, database, medicines, insurance, patient files and accounts. */
 const LOCKED = { file_content: 'Patient files are stored here. Administrators can see that a file exists, but cannot open or change it.', record_access: 'Written by the system each time a record or file is opened. It cannot be changed.' };
 const nice = t => t.replace(/_/g, ' ');
 let SCHEMA; // tables, columns and keys, read by the server from MySQL
@@ -78,6 +78,18 @@ Object.assign(PAGES, {
         ['Status', p => tag(p.active ? 'active' : 'expired')],
         ['', p => btn('Edit', 'polEdit', { id: p.policy_id }) + btn('Delete', 'polDel', { id: p.policy_id, name: p.policy_no }, 'ghost')]
       ], policies, 'No policies yet.'), btn('Add policy', 'polEdit', {}));
+  },
+  async patientfiles() {
+    const { files, patients } = await api('/files'); S.filePatients = patients;
+    return head('Patient files', 'You can add and remove files. Only the patient, their doctors and the nurses can open them.', btn('Add a file', 'addFile', {}, 'primary')) +
+      panel(plural(files.length, 'file'), table('Patient files', [
+        ['File', f => esc(f.original_name)],
+        ['Patient', f => `${esc(f.patient)}<br><small>${esc(f.patient_no)}</small>`],
+        ['Kind', f => esc(f.file_type)],
+        ['Added by', f => esc(f.added_by)],
+        ['Added', f => fmtDate(f.uploaded_at)],
+        ['', f => btn('Remove', 'delFile', { id: f.file_id, name: f.original_name }, 'ghost')]
+      ], files, 'No files yet.'));
   },
   async people(u) {
     const r = await api('/admin/accounts');

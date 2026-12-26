@@ -28,12 +28,12 @@ Object.assign(PAGES, {
   },
   record: async u => head('Health record') + chartBody(await api('/patient/record'), u),
   async payments() {
-    const p = await api('/patient/payments');
-    return head('Payments', 'Cancel at least 2 hours before a visit to get your money back.') + panel('Your payments', table('Payments', [['For', r => `${r.kind === 'stay' ? 'Hospital stay' : 'Visit'} · ${fmtDate(r.start_time)}<br><small>Dr ${esc(r.doctor)}</small>`], ['Type', r => cap(r.method)], ['Reference', r => esc(r.ref)], ['Amount', r => money(r.amount), 'num'], ['Status', r => tag(r.status)], ['Refund', r => r.refund_status ? `${tag(r.refund_status)}<br><small>${r.refunded ? money(r.refunded) : ''}</small>` : '–']], p, 'No payments yet.'));
+    const all = await api('/patient/payments'), back = all.filter(r => r.refund_status === 'completed'), rows = (caption, list) => table(caption, [['For', r => `${r.kind === 'stay' ? 'Hospital stay' : 'Visit'} · ${fmtDate(r.start_time)}<br><small>Dr ${esc(r.doctor)}</small>`], ['Type', r => cap(r.method)], ['Reference', r => esc(r.ref)], ['Amount', r => money(r.amount), 'num'], ['Status', r => tag(r.status)], ['Refund', r => r.refund_status ? `${tag(r.refund_status)}<br><small>${r.refunded ? money(r.refunded) : ''}</small>` : '–']], list, 'No payments yet.');
+    return head('Payments', 'Cancel at least 2 hours before a visit to get your money back.') + panel('Your payments', rows('Payments', all.filter(r => r.refund_status !== 'completed')) + (back.length ? `<details class="sql"><summary>Refunded payments (${back.length})</summary>${rows('Refunded payments', back)}</details>` : ''));
   },
   async files() {
     const { files, seen, insured } = await api('/patient/files');
-    return head('Files', 'Stored in the hospital’s database. Only you, your doctors and the nurses can open them. Your insurer sees only what you share.', btn('Add a file', 'addFile', {}, 'primary')) + panel('Your files', filesTable(files, insured ? 'share' : 'own')) +
+    return head('Files', 'Added by the hospital. Only you, your doctors and the nurses can open them. Your insurer sees only what you share.') + panel('Your files', filesTable(files, insured ? 'share' : 'own')) +
       panel('Who opened your record', table('Access history', [['When', r => fmtWhen(r.accessed_at)], ['Who', r => `${esc((r.role === 'doctor' ? 'Dr ' : '') + r.name)}<br><small>${ROLE_NAME[r.role]}</small>`], ['What', r => cap(r.action) + (r.original_name ? `<br><small>${esc(r.original_name)}</small>` : '')]], seen, 'Nobody else has opened your record.'));
   },
 });
